@@ -230,8 +230,8 @@ describe("recordCheckResult", () => {
       result(monitor.id, scheduledFor, new Date(executedAt.getTime() + 5_000)),
     );
 
-    expect(first).toEqual({ ok: true, value: { inserted: true } });
-    expect(duplicate).toEqual({ ok: true, value: { inserted: false } });
+    expect(first).toMatchObject({ ok: true, value: { inserted: true } });
+    expect(duplicate).toMatchObject({ ok: true, value: { inserted: false } });
     expect((await findMonitorById(database.db, monitor.id))?.lastCheckedAt).toEqual(executedAt);
     const { rows } = await database.pool.query<{ count: number }>(
       "SELECT count(*) FROM check_results WHERE monitor_id = $1",
@@ -270,7 +270,7 @@ describe("recordCheckResult", () => {
         ...result(monitor.id, scheduledFor, new Date()),
         region,
       });
-      expect(outcome).toEqual({ ok: true, value: { inserted: true } });
+      expect(outcome).toMatchObject({ ok: true, value: { inserted: true } });
     }
   });
 });

@@ -145,6 +145,8 @@ export async function resumeExpiredPauses(db: Executor): Promise<string[]> {
       current_status = 'UP',
       consecutive_failures = 0,
       consecutive_successes = 0,
+      consecutive_slow = 0,
+      consecutive_healthy = 0,
       next_run_at = to_timestamp((
         CASE WHEN phase.candidate_ms > extract(epoch FROM now()) * 1000
           THEN phase.candidate_ms
