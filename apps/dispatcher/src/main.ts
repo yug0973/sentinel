@@ -21,6 +21,9 @@ async function main(): Promise<void> {
   const metrics = createMetrics({ service: "dispatcher" });
 
   const database = createDatabase({
+    onConnectionError: (error) => {
+      logger.warn({ err: error }, "idle postgres connection lost; it will be replaced");
+    },
     url: config.database.url,
     applicationName: "sentinel-dispatcher",
     maxConnections: 5,
