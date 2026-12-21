@@ -161,6 +161,26 @@ describe("migrated schema", () => {
     expect([...drizzleColumns].filter((c) => !databaseColumns.has(c)).sort()).toEqual([]);
   });
 
+  it("defines every Postgres enum with exactly the values and order in @sentinel/core", async () => {
+    const database = await migrated();
+    const expected = new Map<string, readonly string[]>();
+    for (const value of Object.values(schema)) {
+      if (typeof value === "function" && "enumName" in value && "enumValues" in value) {
+        expected.set(value.enumName, value.enumValues);
+      }
+    }
+
+    const { rows } = await database.pool.query<{ name: string; labels: string[] }>(`
+      SELECT t.typname AS name, array_agg(e.enumlabel::text ORDER BY e.enumsortorder) AS labels
+      FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+      GROUP BY t.typname
+    `);
+    const actual = new Map(rows.map((row) => [row.name, row.labels]));
+
+    expect(expected.size).toBe(11);
+    expect(Object.fromEntries(actual)).toEqual(Object.fromEntries(expected));
+  });
+
   it("creates every index named in §7.2, including the partial predicates", async () => {
     const database = await migrated();
     const { rows } = await database.pool.query<{ indexname: string; indexdef: string }>(
