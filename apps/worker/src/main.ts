@@ -23,6 +23,9 @@ async function main(): Promise<void> {
   }
 
   const database = createDatabase({
+    onConnectionError: (error) => {
+      logger.warn({ err: error }, "idle postgres connection lost; it will be replaced");
+    },
     url: config.database.url,
     applicationName: "sentinel-worker",
     // One connection per concurrent result write, capped to protect Postgres.
