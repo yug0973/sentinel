@@ -1,0 +1,24 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["src/**", "package.json", "tsconfig.json", "tsconfig.build.json"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {
+      "inputs": ["src/**", "test/**", "*.ts", "package.json", "tsconfig.json"],
+      "outputs": []
+    },
+    "test": {
+      "inputs": ["src/**", "test/**", "*.ts", "package.json"],
+      "outputs": []
+    },
+    "test:integration": {
+      "inputs": ["src/**", "test/**", "*.ts", "package.json"],
+      "outputs": [],
+      "cache": false,
+      "env": ["DATABASE_URL", "REDIS_URL"]
+    }
+  }
+}
