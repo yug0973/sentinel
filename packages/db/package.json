@@ -9,6 +9,12 @@
       "@sentinel/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "@sentinel/source": "./test/support/index.ts"
+    },
+    "./testing/postgres-setup": {
+      "@sentinel/source": "./test/support/postgres-setup.ts"
     }
   },
   "files": [

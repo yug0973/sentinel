@@ -13,7 +13,7 @@ import {
   createHttpMonitor,
   createTestDatabase,
   type TestDatabase,
-} from "./helpers.js";
+} from "../support/helpers.js";
 
 const DAY_MS = 86_400_000;
 const partitionName = (instant: Date) => `check_results_p${utcDay(instant).replaceAll("-", "")}`;

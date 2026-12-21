@@ -6,7 +6,7 @@ import { createDatabase, type Database } from "../../src/client.js";
 import { createMonitor, type Monitor, type NewMonitor } from "../../src/repositories/monitors.js";
 import { createProject, type Project } from "../../src/repositories/projects.js";
 import { createUser, type User } from "../../src/repositories/users.js";
-import { TEMPLATE_DATABASE, withDatabase } from "./global-setup.js";
+import { TEMPLATE_DATABASE, withDatabase } from "./postgres-setup.js";
 
 /** Postgres: "source database is being accessed by other users" during concurrent clones. */
 const OBJECT_IN_USE = "55006";

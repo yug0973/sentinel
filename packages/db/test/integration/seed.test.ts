@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listMonitorsForProject } from "../../src/repositories/monitors.js";
 import { findUserByEmail } from "../../src/repositories/users.js";
 import { SEED_EMAIL, SEED_MONITORS, seed } from "../../src/seed.js";
-import { createTestDatabase, type TestDatabase } from "./helpers.js";
+import { createTestDatabase, type TestDatabase } from "../support/helpers.js";
 
 let database: TestDatabase;
 beforeAll(async () => {

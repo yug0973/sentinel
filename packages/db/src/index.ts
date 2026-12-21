@@ -19,12 +19,13 @@ export {
   type MigrationReport,
 } from "./migrate.js";
 export { firstRunAt, jitterOffsetMs } from "./scheduling.js";
-export { isUniqueViolation } from "./repositories/errors.js";
+export { isForeignKeyViolation, isUniqueViolation } from "./repositories/errors.js";
 export * as users from "./repositories/users.js";
 export * as projects from "./repositories/projects.js";
 export * as monitors from "./repositories/monitors.js";
 export * as checkResults from "./repositories/check-results.js";
 export * as partitions from "./repositories/partitions.js";
+export * as dispatch from "./repositories/dispatch.js";
 export type { User, NewUser, CreateUserError } from "./repositories/users.js";
 export type {
   Project,
@@ -39,7 +40,13 @@ export type {
   MonitorPatch,
   MonitorSettings,
 } from "./repositories/monitors.js";
-export type { CheckResult, NewCheckResult, InsertOutcome } from "./repositories/check-results.js";
+export type {
+  CheckResult,
+  NewCheckResult,
+  InsertOutcome,
+  RecordResultError,
+} from "./repositories/check-results.js";
+export type { ClaimedRun } from "./repositories/dispatch.js";
 export {
   SEED_EMAIL,
   SEED_MONITORS,
