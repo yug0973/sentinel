@@ -183,7 +183,9 @@ function onceConnected(socket: Socket, event: "connect" | "secureConnect", signa
     const onAbort = () => {
       cleanup();
       const reason = abortReason(signal);
-      socket.destroy(reason);
+      // No error argument: our listeners are already removed, and an
+      // "error" event with no listener would crash the process.
+      socket.destroy();
       reject(reason);
     };
     socket.once(event, onDone);
