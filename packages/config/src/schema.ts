@@ -70,6 +70,23 @@ const pipelineFields = {
 };
 
 /**
+ * CIDRs the probe engine may reach despite the SSRF guard. Exists only so
+ * local development and end-to-end tests can probe the docker-compose target
+ * on a private network; refused outright in production.
+ */
+const probeAllowCidrs = z
+  .string()
+  .optional()
+  .transform((value) =>
+    value === undefined
+      ? []
+      : value
+          .split(",")
+          .map((cidr) => cidr.trim())
+          .filter((cidr) => cidr !== ""),
+  );
+
+/**
  * The raw shape of `process.env`, exactly as the spec (§11.1) names it.
  * Every value arrives as a string; coercion and defaults happen here.
  */
@@ -100,11 +117,21 @@ export const envSchema = z
      */
     TRUST_PROXY_HOPS: intInRange(0, 5).default(0),
 
+    /** The API probes too: the dashboard's "test this check" runs before a monitor is saved. */
+    PROBE_ALLOW_CIDRS: probeAllowCidrs,
+
     ...pipelineFields,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;
     requireEmailInProduction(env, ctx);
+    if (env.PROBE_ALLOW_CIDRS.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PROBE_ALLOW_CIDRS"],
+        message: "must be unset when NODE_ENV=production (it bypasses SSRF protection)",
+      });
+    }
 
     // Session cookies are `secure` (§8.1); serving them over plain http would break login.
     for (const key of ["PUBLIC_BASE_URL", "STATUS_BASE_URL"] as const) {
@@ -126,6 +153,7 @@ export const envSchema = z
     redis: { url: env.REDIS_URL },
     session: { secret: env.SESSION_SECRET },
     http: { trustProxyHops: env.TRUST_PROXY_HOPS },
+    probe: { allowCidrs: env.PROBE_ALLOW_CIDRS },
     encryption: { key: env.ENCRYPTION_KEY },
     urls: { public: env.PUBLIC_BASE_URL, status: env.STATUS_BASE_URL },
     email: {
@@ -166,23 +194,6 @@ export const databaseEnvSchema = z
   }));
 
 export type DatabaseConfig = z.output<typeof databaseEnvSchema>;
-
-/**
- * CIDRs the probe engine may reach despite the SSRF guard. Exists only so
- * local development and end-to-end tests can probe the docker-compose target
- * on a private network; refused outright in production.
- */
-const probeAllowCidrs = z
-  .string()
-  .optional()
-  .transform((value) =>
-    value === undefined
-      ? []
-      : value
-          .split(",")
-          .map((cidr) => cidr.trim())
-          .filter((cidr) => cidr !== ""),
-  );
 
 /**
  * What the dispatcher and worker need: the database, Redis and the queue
