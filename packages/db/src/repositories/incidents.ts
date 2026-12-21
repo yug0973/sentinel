@@ -19,9 +19,9 @@ import {
   type NotificationEventType,
   type Result,
 } from "@sentinel/core";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Executor } from "../client.js";
-import { incidentEvents, incidents, incidentUpdates } from "../schema/index.js";
+import { incidentEvents, incidents, incidentUpdates, monitors, projects } from "../schema/index.js";
 
 export type Incident = typeof incidents.$inferSelect;
 export type IncidentUpdate = typeof incidentUpdates.$inferSelect;
@@ -287,4 +287,56 @@ export async function claimStaleEvents(
     .orderBy(asc(incidentEvents.createdAt), asc(incidentEvents.id))
     .limit(limit)
     .for("update", { skipLocked: true });
+}
+
+export interface UserIncidentQuery {
+  readonly status?: Incident["status"];
+  readonly monitorId?: string;
+  /** 1–100. */
+  readonly limit: number;
+  /** Keyset cursor: only incidents strictly older than this (started_at, id). */
+  readonly before?: { readonly startedAt: Date; readonly id: string };
+}
+
+/** A user's incidents across all their monitors, newest first. */
+export async function listIncidentsForUser(
+  db: Executor,
+  userId: string,
+  query: UserIncidentQuery,
+): Promise<Incident[]> {
+  if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100) {
+    throw new RangeError(`limit must be an integer in [1, 100], got ${query.limit}`);
+  }
+  const conditions: SQL[] = [eq(projects.userId, userId)];
+  if (query.status !== undefined) conditions.push(eq(incidents.status, query.status));
+  if (query.monitorId !== undefined) conditions.push(eq(incidents.monitorId, query.monitorId));
+  if (query.before !== undefined) {
+    conditions.push(
+      sql`(${incidents.startedAt}, ${incidents.id}) < (${query.before.startedAt}::timestamptz, ${query.before.id}::uuid)`,
+    );
+  }
+  return db
+    .select(getTableColumns(incidents))
+    .from(incidents)
+    .innerJoin(monitors, eq(monitors.id, incidents.monitorId))
+    .innerJoin(projects, eq(projects.id, monitors.projectId))
+    .where(and(...conditions))
+    .orderBy(desc(incidents.startedAt), desc(incidents.id))
+    .limit(query.limit);
+}
+
+/** Ownership-scoped lookup: another user's incident reads as missing. */
+export async function findIncidentForUser(
+  db: Executor,
+  userId: string,
+  id: string,
+): Promise<Incident | null> {
+  const [row] = await db
+    .select(getTableColumns(incidents))
+    .from(incidents)
+    .innerJoin(monitors, eq(monitors.id, incidents.monitorId))
+    .innerJoin(projects, eq(projects.id, monitors.projectId))
+    .where(and(eq(incidents.id, id), eq(projects.userId, userId)))
+    .limit(1);
+  return row ?? null;
 }

@@ -272,6 +272,8 @@ export interface DeliveryFilter {
   readonly status?: DeliveryStatus;
   /** 1–500. */
   readonly limit: number;
+  /** Keyset cursor: only rows strictly older than this (created_at, id). */
+  readonly before?: { readonly createdAt: Date; readonly id: string };
 }
 
 /** Newest first: what the dashboard and API show, failures and their errors included. */
@@ -288,6 +290,11 @@ export async function listDeliveries(db: Executor, filter: DeliveryFilter): Prom
   }
   if (filter.status !== undefined)
     conditions.push(eq(notificationDeliveries.status, filter.status));
+  if (filter.before !== undefined) {
+    conditions.push(
+      sql`(${notificationDeliveries.createdAt}, ${notificationDeliveries.id}) < (${filter.before.createdAt}::timestamptz, ${filter.before.id}::uuid)`,
+    );
+  }
   return db
     .select()
     .from(notificationDeliveries)
