@@ -31,7 +31,8 @@ const TELEGRAM_MAX_TEXT = 4096;
 const DISCORD_MAX_CONTENT = 2000;
 const MAX_ERROR_DETAIL = 300;
 
-export interface OutgoingNotification {
+/** An alert about an incident. */
+export interface IncidentNotification {
   /** Stable across retries: receivers and Resend use it to drop repeats. */
   readonly deliveryId: string;
   readonly eventType: NotificationEventType;
@@ -49,6 +50,17 @@ export interface OutgoingNotification {
   };
   readonly monitor: { readonly id: string; readonly name: string; readonly target: string };
 }
+
+/** A message sent on request to prove a channel works (POST /channels/:id/test). */
+export interface TestNotification {
+  readonly eventType: "test";
+  /** Unique per test request; doubles as the idempotency key. */
+  readonly deliveryId: string;
+  readonly sequence: 0;
+  readonly message: Message;
+}
+
+export type OutgoingNotification = IncidentNotification | TestNotification;
 
 export type SendResult = Result<void, string>;
 
@@ -105,6 +117,18 @@ export function signWebhook(secret: string, timestamp: string, body: string): st
 }
 
 export function webhookPayload(notification: OutgoingNotification, sentAt: Date): string {
+  if (notification.eventType === "test") {
+    return JSON.stringify({
+      event: "test",
+      sequence: 0,
+      deliveryId: notification.deliveryId,
+      sentAt: sentAt.toISOString(),
+      summary: notification.message.summary,
+      url: notification.message.link,
+      monitor: null,
+      incident: null,
+    });
+  }
   const { incident } = notification;
   return JSON.stringify({
     event: notification.eventType,

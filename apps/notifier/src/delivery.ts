@@ -33,7 +33,7 @@ import { withContext, type Logger, type SentinelMetrics } from "@sentinel/observ
 import { deadLetterCommand, NOTIFICATIONS } from "@sentinel/queue";
 import type { Redis } from "ioredis";
 import { composeMessage } from "./format.js";
-import type { OutgoingNotification, Sender } from "./senders.js";
+import type { IncidentNotification, Sender } from "./senders.js";
 
 /** §6.2: the dedup key lives a day once the notification went out. */
 export const DEDUP_SENT_TTL_SECONDS = 86_400;
@@ -181,7 +181,7 @@ export function createDeliveryProcessor(options: DeliveryProcessorOptions): Deli
     const config = channels.openChannelConfig(options.box, channel);
     if (!config.ok) return fail(context, key, config.error, delivery.attempts, logger);
 
-    const notification: OutgoingNotification = {
+    const notification: IncidentNotification = {
       deliveryId: delivery.id,
       eventType: delivery.eventType,
       sequence: delivery.sequence,
