@@ -15,6 +15,7 @@ import { createLogger, createMetrics, type SentinelMetrics } from "@sentinel/obs
 import { createProbeEnvironment } from "@sentinel/probe";
 import { createProbeTarget, type ProbeTarget } from "@sentinel/probe-target";
 import {
+  notificationEventSchema,
   probeJobSchema,
   runIdFor,
   StreamProducer,
@@ -72,6 +73,7 @@ function startWorker(
     visibilityTimeoutMs: number;
     reapIntervalMs: number;
     metrics: SentinelMetrics;
+    notificationStream: string;
   }> = {},
 ): Promise<Worker> {
   const worker = new Worker({
@@ -87,6 +89,7 @@ function startWorker(
     reapIntervalMs: overrides.reapIntervalMs ?? 60_000,
     blockMs: 200,
     names,
+    notificationStream: overrides.notificationStream ?? `${names.stream}-notifications`,
   });
   workers.push(worker);
   return worker.start().then(() => worker);
@@ -354,4 +357,107 @@ describe("crash-safe redelivery (§11.4 test 2)", () => {
     expect(rows[0]?.count).toBe(1);
     expect((await results(monitor.id))[0]?.outcome).toBe("success");
   }, 90_000);
+});
+
+describe("incident state machine through the worker (§5)", () => {
+  /** A job for the run `n` intervals before the current second, in schedule order. */
+  function jobAt(monitor: Monitor, n: number): ProbeJob {
+    const job = jobFor(monitor);
+    const scheduledFor = new Date(Date.parse(job.scheduledFor) - (10 - n) * 60_000);
+    return {
+      ...job,
+      scheduledFor: scheduledFor.toISOString(),
+      runId: runIdFor(monitor.id, scheduledFor),
+    };
+  }
+
+  async function notificationsOn(
+    stream: string,
+  ): Promise<{ eventType: string; incidentId: string }[]> {
+    const entries = (await redis.call("xrange", stream, "-", "+")) as [string, string[]][];
+    return entries.map(([, fields]) => {
+      const parsed = notificationEventSchema.parse(JSON.parse(fields[1] ?? ""));
+      return { eventType: parsed.eventType, incidentId: parsed.incidentId };
+    });
+  }
+
+  /** Runs jobs one at a time, each fully processed before the next is enqueued. */
+  async function runInOrder(
+    worker: Worker,
+    names: StreamNames,
+    jobs: ProbeJob[],
+    monitorId: string,
+  ) {
+    for (const job of jobs) {
+      const before = (await results(monitorId)).length;
+      await enqueue(names, job);
+      await expect.poll(() => results(monitorId), { timeout: 10_000 }).toHaveLength(before + 1);
+      await expect.poll(() => worker.consumer.pending()).toBe(0);
+    }
+  }
+
+  it("no false alarms: failure, success, failure, success enqueues zero notifications (§11.4 test 3)", async () => {
+    const names = uniqueStreamNames("no-false-alarm");
+    const notificationStream = `${names.stream}-notifications`;
+    const monitor = await targetMonitor({ failureThreshold: 3 });
+    const worker = await startWorker(names, { notificationStream });
+
+    for (const [n, status] of [500, 200, 500, 200].entries()) {
+      await setTarget({ status });
+      await runInOrder(worker, names, [jobAt(monitor, n)], monitor.id);
+    }
+
+    expect((await results(monitor.id)).map((row) => row.outcome)).toEqual([
+      "failure",
+      "success",
+      "failure",
+      "success",
+    ]);
+    const { rows } = await database.pool.query("SELECT 1 FROM incidents WHERE monitor_id = $1", [
+      monitor.id,
+    ]);
+    expect(rows).toHaveLength(0);
+    expect(await redis.call("exists", notificationStream)).toBe(0);
+  });
+
+  it("a real outage opens one incident, publishes 'opened', and recovery publishes 'resolved'", async () => {
+    const names = uniqueStreamNames("outage");
+    const notificationStream = `${names.stream}-notifications`;
+    const metrics = createMetrics({ service: "worker", collectDefaults: false });
+    const monitor = await targetMonitor();
+    const worker = await startWorker(names, { notificationStream, metrics });
+
+    await setTarget({ status: 503 });
+    await runInOrder(
+      worker,
+      names,
+      [jobAt(monitor, 0), jobAt(monitor, 1), jobAt(monitor, 2)],
+      monitor.id,
+    );
+    const opened = await notificationsOn(notificationStream);
+    expect(opened.map((event) => event.eventType)).toEqual(["opened"]);
+
+    await setTarget({ status: 200 });
+    await runInOrder(worker, names, [jobAt(monitor, 3), jobAt(monitor, 4)], monitor.id);
+    const all = await notificationsOn(notificationStream);
+    expect(all.map((event) => event.eventType)).toEqual(["opened", "resolved"]);
+    expect(new Set(all.map((event) => event.incidentId)).size).toBe(1);
+
+    const { rows } = await database.pool.query<{ status: string; duration_seconds: number }>(
+      "SELECT status, duration_seconds FROM incidents WHERE monitor_id = $1",
+      [monitor.id],
+    );
+    // Durations follow real execution times here; their arithmetic is covered in @sentinel/db.
+    expect(rows).toEqual([{ status: "resolved", duration_seconds: expect.any(Number) as unknown }]);
+    const { rows: unpublished } = await database.pool.query(
+      "SELECT 1 FROM incident_events WHERE published_at IS NULL",
+    );
+    expect(unpublished).toHaveLength(0);
+
+    const transitions = (await metrics.stateTransitions.get()).values.map((value) => value.labels);
+    expect(transitions).toEqual([
+      { from: "UP", to: "DOWN" },
+      { from: "DOWN", to: "UP" },
+    ]);
+  });
 });
