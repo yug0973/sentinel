@@ -1,0 +1,40 @@
+{
+  "name": "@sentinel/queue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Hand-rolled Redis Streams queue: producer, consumer group, reaper and dead-letter stream (§3.7).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@sentinel/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "@sentinel/source": "./test/support/index.ts"
+    },
+    "./testing/redis-setup": {
+      "@sentinel/source": "./test/support/redis-setup.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@sentinel/core": "workspace:*",
+    "ioredis": "^6.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@testcontainers/redis": "^12.2.3",
+    "@types/node": "^22.20.8",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}
