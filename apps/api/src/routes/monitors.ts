@@ -21,7 +21,11 @@ import {
   type MonitorChannelLink,
   type RollupRow,
 } from "@sentinel/db";
-import { monitorProbeDefinition } from "@sentinel/probe";
+import {
+  monitorProbeDefinition,
+  type MonitorProbeSettings,
+  type ProbeDefinition,
+} from "@sentinel/probe";
 import { probeJobMonitorSchema, runIdFor, type ProbeJob } from "@sentinel/queue";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import type { checkResultSchema, rollupSchema } from "@sentinel/contract";
@@ -61,10 +65,11 @@ type Settings = Omit<z.output<typeof createMonitorBodySchema>, "projectId" | "ch
 
 /**
  * Cross-field rules, then the worker's own mapping: a saved monitor is a
- * probeable one. (timeout <= interval needs no check: the shortest interval,
- * 30 s, equals the longest timeout.)
+ * probeable one, and a tested one is probed exactly as the worker would.
+ * (timeout <= interval needs no check: the shortest interval, 30 s, equals
+ * the longest timeout.)
  */
-function validateSettings(settings: Settings): void {
+export function probeDefinitionFor(settings: MonitorProbeSettings): ProbeDefinition {
   const errors: { path: string; message: string }[] = [];
   if (
     settings.type === "keyword" &&
@@ -77,11 +82,10 @@ function validateSettings(settings: Settings): void {
   }
   if (errors.length === 0) {
     const definition = monitorProbeDefinition(settings);
-    if (!definition.ok) errors.push({ path: "body", message: definition.error });
+    if (definition.ok) return definition.value;
+    errors.push({ path: "body", message: definition.error });
   }
-  if (errors.length > 0) {
-    throw new Problem("validation", "These monitor settings cannot be probed.", { errors });
-  }
+  throw new Problem("validation", "These monitor settings cannot be probed.", { errors });
 }
 
 function settingsOf(monitor: Monitor): Settings {
@@ -110,7 +114,7 @@ function settingsOf(monitor: Monitor): Settings {
 
 // ─── Output ──────────────────────────────────────────────────────────────────
 
-function toMonitor(monitor: Monitor): z.infer<typeof monitorSchema> {
+export function toMonitor(monitor: Monitor): z.infer<typeof monitorSchema> {
   return {
     id: monitor.id,
     projectId: monitor.projectId,
@@ -233,7 +237,7 @@ export function monitorRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         const { projectId, channels: links, ...settings } = request.body;
         const project = await projects.findProjectForUser(db, user.id, projectId);
         if (project === null) throw notFound("project");
-        validateSettings(settings);
+        probeDefinitionFor(settings);
 
         const created = await db.transaction(async (tx) => {
           const monitor = await monitors.createMonitor(
@@ -282,7 +286,7 @@ export function monitorRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         const current = await ownedMonitor(user.id, request.params.id);
         const { channels: links, ...rest } = request.body;
         const patch = compact(rest);
-        validateSettings({ ...settingsOf(current), ...patch });
+        probeDefinitionFor({ ...settingsOf(current), ...patch });
 
         return db.transaction(async (tx) => {
           const updated = await monitors.updateMonitor(tx, current.id, patch, deps.now());

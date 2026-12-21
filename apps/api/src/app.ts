@@ -41,6 +41,7 @@ import { authRoutes } from "./routes/auth.js";
 import { channelRoutes } from "./routes/channels.js";
 import { incidentRoutes } from "./routes/incidents.js";
 import { maintenanceRoutes } from "./routes/maintenance.js";
+import { dashboardRoutes } from "./routes/dashboard.js";
 import { monitorRoutes } from "./routes/monitors.js";
 import { projectRoutes } from "./routes/projects.js";
 import { statusPageRoutes } from "./routes/status-pages.js";
@@ -234,6 +235,7 @@ export async function buildApp(deps: AppDeps) {
       await api.register(authRoutes(deps));
       await api.register(projectRoutes(deps));
       await api.register(monitorRoutes(deps));
+      await api.register(dashboardRoutes(deps));
       await api.register(incidentRoutes(deps));
       await api.register(channelRoutes(deps));
       await api.register(statusPageRoutes(deps));

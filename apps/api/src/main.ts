@@ -6,6 +6,7 @@ import { ConfigError, loadConfig } from "@sentinel/config";
 import { createSecretBox } from "@sentinel/core";
 import { createDatabase } from "@sentinel/db";
 import { createLogger, createMetrics } from "@sentinel/observability";
+import { createProbeEnvironment } from "@sentinel/probe";
 import {
   NOTIFICATIONS,
   notifierMessageSchema,
@@ -34,6 +35,13 @@ async function main(): Promise<void> {
     logger.warn({ err: error }, "redis connection error");
   });
 
+  if (config.probe.allowCidrs.length > 0) {
+    logger.warn(
+      { allowCidrs: config.probe.allowCidrs },
+      "PROBE_ALLOW_CIDRS exempts these ranges from SSRF protection for test checks",
+    );
+  }
+
   const secureCookies = config.urls.public.startsWith("https://");
   if (!secureCookies) {
     logger.warn("PUBLIC_BASE_URL is plain http; session cookies are not marked secure");
@@ -48,6 +56,7 @@ async function main(): Promise<void> {
     limiter: new RateLimiter(redis),
     probeJobs: new StreamProducer(redis, PROBE_JOBS.stream, probeJobSchema),
     notifications: new StreamProducer(redis, NOTIFICATIONS.stream, notifierMessageSchema),
+    probe: createProbeEnvironment({ allowCidrs: config.probe.allowCidrs }),
     settings: {
       sessionSecret: config.session.secret,
       secureCookies,

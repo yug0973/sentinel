@@ -7,6 +7,7 @@ import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { createSecretBox, type SecretBox } from "@sentinel/core";
 import { createTestDatabase, type TestDatabase } from "@sentinel/db/testing";
 import { createLogger, createMetrics, type SentinelMetrics } from "@sentinel/observability";
+import { createProbeEnvironment } from "@sentinel/probe";
 import {
   notifierMessageSchema,
   probeJobSchema,
@@ -36,6 +37,8 @@ export interface HarnessOptions {
   /** Defaults to the shared test Redis; pass another client to simulate an outage. */
   readonly redis?: Redis;
   readonly trustProxyHops?: number;
+  /** SSRF exemptions for test checks; loopback by default, for the in-process probe target. */
+  readonly probeAllowCidrs?: readonly string[];
 }
 
 export async function startHarness(
@@ -68,6 +71,7 @@ export async function startHarness(
     limiter,
     probeJobs: new StreamProducer(redis, streams.probeJobs.stream, probeJobSchema),
     notifications: new StreamProducer(redis, streams.notifications.stream, notifierMessageSchema),
+    probe: createProbeEnvironment({ allowCidrs: options.probeAllowCidrs ?? ["127.0.0.0/8"] }),
     settings: {
       sessionSecret: "s".repeat(48),
       secureCookies: true,

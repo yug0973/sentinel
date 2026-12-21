@@ -8,6 +8,7 @@
 import type { SecretBox } from "@sentinel/core";
 import type { Database, Session, User } from "@sentinel/db";
 import type { Logger, SentinelMetrics } from "@sentinel/observability";
+import type { ProbeEnvironment } from "@sentinel/probe";
 import type { NotifierMessage, ProbeJob, StreamProducer } from "@sentinel/queue";
 import type { FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
@@ -32,6 +33,8 @@ export interface AppDeps {
   readonly limiter: RateLimiter;
   readonly probeJobs: StreamProducer<ProbeJob>;
   readonly notifications: StreamProducer<NotifierMessage>;
+  /** For "test this check now": the same SSRF guard as the worker (§4.3). */
+  readonly probe: ProbeEnvironment;
   readonly settings: ApiSettings;
   readonly now: () => Date;
 }
