@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  isTimeZone,
+  timeZoneSchema,
   CHANNEL_CONFIG_SCHEMAS,
   localMinuteOfDay,
   parseChannelConfig,
@@ -127,6 +129,16 @@ describe("quiet hours", () => {
     expect(quietHoursEnd(newYork, new Date("2026-11-01T04:00:00Z"))?.toISOString()).toBe(
       "2026-11-01T12:00:00.000Z",
     );
+  });
+});
+
+describe("time zones", () => {
+  it("accepts IANA names and refuses anything else", () => {
+    expect(isTimeZone("Europe/London")).toBe(true);
+    expect(isTimeZone("UTC")).toBe(true);
+    expect(isTimeZone("Mars/Olympus_Mons")).toBe(false);
+    expect(timeZoneSchema.safeParse("Asia/Kolkata").success).toBe(true);
+    expect(timeZoneSchema.safeParse("GMT+25").success).toBe(false);
   });
 });
 

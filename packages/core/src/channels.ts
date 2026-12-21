@@ -88,7 +88,8 @@ export function parseChannelConfig(
 
 // ─── Quiet hours ─────────────────────────────────────────────────────────────
 
-function isTimeZone(value: string): boolean {
+/** True for an IANA time zone name the runtime knows, such as "Europe/London". */
+export function isTimeZone(value: string): boolean {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value });
     return true;
@@ -97,10 +98,12 @@ function isTimeZone(value: string): boolean {
   }
 }
 
+export const timeZoneSchema = z.string().refine(isTimeZone, { error: "must be an IANA timezone" });
+
 const wallClock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, { error: 'must be "HH:MM"' });
 
 export const quietHoursSchema = z.strictObject({
-  timezone: z.string().refine(isTimeZone, { error: "must be an IANA timezone" }),
+  timezone: timeZoneSchema,
   start: wallClock,
   end: wallClock,
   /** Hold `down` notifications too. Default false: outages page through (§6.2). */
