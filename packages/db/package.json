@@ -36,7 +36,8 @@
     "@sentinel/core": "workspace:*",
     "@sentinel/observability": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.3",
