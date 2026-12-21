@@ -27,6 +27,8 @@ export * as checkResults from "./repositories/check-results.js";
 export * as partitions from "./repositories/partitions.js";
 export * as dispatch from "./repositories/dispatch.js";
 export * as incidents from "./repositories/incidents.js";
+export * as channels from "./repositories/channels.js";
+export * as deliveries from "./repositories/deliveries.js";
 export type { User, NewUser, CreateUserError } from "./repositories/users.js";
 export type {
   Project,
@@ -48,6 +50,14 @@ export type {
   RecordResultError,
   RecordedCheck,
 } from "./repositories/check-results.js";
+export type { Channel, ChannelTarget, NewChannel } from "./repositories/channels.js";
+export type {
+  ClaimOptions,
+  Delivery,
+  DeliveryContext,
+  DeliveryFilter,
+  PlannedDelivery,
+} from "./repositories/deliveries.js";
 export type {
   Incident,
   IncidentEvent,

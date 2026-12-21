@@ -296,6 +296,11 @@ export const notificationDeliveries = pgTable("notification_deliveries", {
   lastError: text("last_error"),
   deliveredAt: tstz("delivered_at"),
   createdAt: tstz("created_at").notNull().defaultNow(),
+  /** 0 for state-change events; n for the n-th escalation reminder. */
+  sequence: integer("sequence").notNull().default(0),
+  /** Schedule and lease: quiet hours and in-flight attempts push it forward. */
+  deliverAfter: tstz("deliver_after").notNull().defaultNow(),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
 });
 
 // ─── Status pages ────────────────────────────────────────────────────────────
