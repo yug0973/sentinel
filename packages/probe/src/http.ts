@@ -22,7 +22,11 @@ function defaultPort(protocol: string): number {
   return protocol === "https:" ? 443 : 80;
 }
 
-function createGuardedAgent(context: SocketContext, verifyTls: boolean, timeoutMs: number): Agent {
+export function createGuardedAgent(
+  context: SocketContext,
+  verifyTls: boolean,
+  timeoutMs: number,
+): Agent {
   return new Agent({
     connections: 1,
     pipelining: 1,
@@ -65,7 +69,10 @@ interface Body {
 }
 
 /** Reads at most `limit` bytes, hashing what was read; stops the stream beyond it. */
-async function readCappedBody(body: Dispatcher.ResponseData["body"], limit: number): Promise<Body> {
+export async function readCappedBody(
+  body: Dispatcher.ResponseData["body"],
+  limit: number,
+): Promise<Body> {
   const hash = createHash("sha256");
   const chunks: Buffer[] = [];
   let size = 0;

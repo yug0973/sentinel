@@ -72,3 +72,9 @@ export {
 } from "./outcome.js";
 export { runHttpProbe } from "./http.js";
 export { runSslProbe, runTcpProbe } from "./socket-probes.js";
+export {
+  guardedRequest,
+  type GuardedRequest,
+  type GuardedRequestError,
+  type GuardedResponse,
+} from "./guarded-request.js";
