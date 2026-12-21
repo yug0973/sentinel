@@ -9,43 +9,21 @@
 import { createHash } from "node:crypto";
 import { audit, sessions, users, type User } from "@sentinel/db";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
+import type { userSchema } from "@sentinel/contract";
+import {
+  changePasswordBodySchema,
+  emptySchema,
+  loginBodySchema,
+  registerBodySchema,
+  userResponseSchema,
+} from "@sentinel/contract";
+import type { z } from "zod";
 import { requireAuth, type AppDeps } from "../context.js";
 import { Problem } from "../problems.js";
 import { enforceRateLimit, RATE_LIMITS } from "../rate-limit.js";
-import { emptySchema, responses } from "../schemas.js";
-import {
-  hashPassword,
-  MAX_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
-  verifyPassword,
-} from "../security.js";
+import { responses } from "../schemas.js";
+import { hashPassword, verifyPassword } from "../security.js";
 import { clearSessionCookie, startSession } from "../session.js";
-
-const emailSchema = z
-  .email({ error: "must be an email address" })
-  .max(254)
-  .transform((value) => value.toLowerCase());
-
-const newPasswordSchema = z
-  .string()
-  .min(MIN_PASSWORD_LENGTH, { error: `must be at least ${String(MIN_PASSWORD_LENGTH)} characters` })
-  .max(MAX_PASSWORD_LENGTH);
-
-/** Any non-empty string: rules for new passwords must not lock out old ones. */
-const existingPasswordSchema = z.string().min(1).max(MAX_PASSWORD_LENGTH);
-
-export const userSchema = z
-  .object({
-    id: z.uuid(),
-    email: z.string(),
-    timezone: z.string(),
-    emailVerifiedAt: z.date().nullable(),
-    createdAt: z.date(),
-  })
-  .meta({ id: "User" });
-
-const userResponseSchema = z.object({ user: userSchema });
 
 export function toUser(user: User): z.infer<typeof userSchema> {
   return {
@@ -74,7 +52,7 @@ export function authRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["auth"],
           summary: "Create an account and sign in",
           ...noAuth,
-          body: z.object({ email: emailSchema, password: newPasswordSchema }),
+          body: registerBodySchema,
           response: responses({ 201: userResponseSchema }),
         },
       },
@@ -108,7 +86,7 @@ export function authRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["auth"],
           summary: "Sign in; sets the session cookie",
           ...noAuth,
-          body: z.object({ email: emailSchema, password: existingPasswordSchema }),
+          body: loginBodySchema,
           response: responses({ 200: userResponseSchema }),
         },
       },
@@ -185,10 +163,7 @@ export function authRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         schema: {
           tags: ["auth"],
           summary: "Change the password; signs out every other session",
-          body: z.object({
-            currentPassword: existingPasswordSchema,
-            newPassword: newPasswordSchema,
-          }),
+          body: changePasswordBodySchema,
           response: responses({ 204: emptySchema }),
         },
       },

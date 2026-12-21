@@ -6,14 +6,6 @@
  * goes through the outbox and the notifications stream.
  */
 import {
-  INCIDENT_SEVERITIES,
-  INCIDENT_STATUSES,
-  INCIDENT_UPDATE_STATUSES,
-  DELIVERY_STATUSES,
-  ERROR_CLASSES,
-  NOTIFICATION_EVENT_TYPES,
-} from "@sentinel/core";
-import {
   deliveries,
   incidents,
   monitors,
@@ -22,65 +14,26 @@ import {
   type IncidentUpdate,
 } from "@sentinel/db";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
+import type { deliverySchema, incidentUpdateSchema } from "@sentinel/contract";
+import {
+  idParamsSchema,
+  incidentDetailSchema,
+  incidentPageQuerySchema,
+  incidentSchema,
+  pageOf as pageSchemaOf,
+  postIncidentUpdateBodySchema,
+  postIncidentUpdateResponseSchema,
+  resolveIncidentBodySchema,
+} from "@sentinel/contract";
+import type { z } from "zod";
 import { requireAuth, type AppDeps } from "../context.js";
 import { publishEvents } from "../events.js";
-import { decodeCursor, pageOf, pageQuerySchema, timeIdCursorSchema } from "../pagination.js";
+import { decodeCursor, pageOf, timeIdCursorSchema } from "../pagination.js";
 import { notFound, Problem } from "../problems.js";
-import { idParamsSchema, pageOf as pageSchemaOf, responses } from "../schemas.js";
+import { responses } from "../schemas.js";
 
 /** Deliveries shown on an incident: enough for every channel and every reminder. */
 const DELIVERIES_SHOWN = 100;
-
-export const incidentSchema = z
-  .object({
-    id: z.uuid(),
-    monitorId: z.uuid(),
-    status: z.enum(INCIDENT_STATUSES),
-    severity: z.enum(INCIDENT_SEVERITIES),
-    startedAt: z.date(),
-    resolvedAt: z.date().nullable(),
-    durationSeconds: z.int().nullable(),
-    causeErrorClass: z.enum(ERROR_CLASSES).nullable(),
-    causeMessage: z.string().nullable(),
-    acknowledgedAt: z.date().nullable(),
-    escalationCount: z.int(),
-  })
-  .meta({ id: "Incident" });
-
-export const incidentUpdateSchema = z
-  .object({
-    id: z.uuid(),
-    status: z.enum(INCIDENT_UPDATE_STATUSES),
-    message: z.string(),
-    createdAt: z.date(),
-  })
-  .meta({ id: "IncidentUpdate" });
-
-export const deliverySchema = z
-  .object({
-    id: z.uuid(),
-    incidentId: z.uuid(),
-    channelId: z.uuid(),
-    eventType: z.enum(NOTIFICATION_EVENT_TYPES),
-    sequence: z.int().describe("0 for a state change; n for the n-th escalation reminder."),
-    status: z.enum(DELIVERY_STATUSES),
-    attempts: z.int(),
-    lastError: z.string().nullable(),
-    deliverAfter: z.date(),
-    deliveredAt: z.date().nullable(),
-    createdAt: z.date(),
-  })
-  .meta({ id: "Delivery" });
-
-const incidentDetailSchema = z
-  .object({
-    incident: incidentSchema,
-    monitor: z.object({ id: z.uuid(), name: z.string(), target: z.string() }),
-    updates: z.array(incidentUpdateSchema).describe("Oldest first."),
-    deliveries: z.array(deliverySchema).describe("Newest first."),
-  })
-  .meta({ id: "IncidentDetail" });
 
 export function toIncident(incident: Incident): z.infer<typeof incidentSchema> {
   return {
@@ -122,10 +75,6 @@ export function toDelivery(delivery: Delivery): z.infer<typeof deliverySchema> {
     createdAt: delivery.createdAt,
   };
 }
-
-export const incidentPageQuerySchema = pageQuerySchema.extend({
-  status: z.enum(INCIDENT_STATUSES).optional(),
-});
 
 /** One page of the user's incidents, optionally for one monitor. */
 export async function incidentPage(
@@ -226,12 +175,9 @@ export function incidentRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["incidents"],
           summary: "Post a public update; status `resolved` resolves an open incident",
           params: idParamsSchema,
-          body: z.object({
-            status: z.enum(INCIDENT_UPDATE_STATUSES),
-            message: z.string().trim().min(1).max(5000),
-          }),
+          body: postIncidentUpdateBodySchema,
           response: responses({
-            201: z.object({ incident: incidentSchema, update: incidentUpdateSchema }),
+            201: postIncidentUpdateResponseSchema,
           }),
         },
       },
@@ -257,10 +203,7 @@ export function incidentRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["incidents"],
           summary: "Resolve an open incident by hand",
           params: idParamsSchema,
-          body: z
-            .object({ message: z.string().trim().min(1).max(5000).optional() })
-            .nullish()
-            .describe("Optional public note; defaults to a standard resolution message."),
+          body: resolveIncidentBodySchema,
           response: responses({ 200: incidentSchema }),
         },
       },

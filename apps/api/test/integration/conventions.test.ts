@@ -236,6 +236,18 @@ describe("OpenAPI", () => {
     expect(Object.keys(document.components?.schemas ?? {})).toEqual(
       expect.arrayContaining(["Problem", "Monitor", "Incident", "Channel", "StatusPage", "User"]),
     );
+    // Timestamps are documented as the strings on the wire, in responses and requests alike.
+    const dateTime = { type: "string", format: "date-time" };
+    expect(document.components?.schemas?.["Monitor"]).toMatchObject({
+      properties: { createdAt: dateTime },
+    });
+    expect(document.paths?.["/api/v1/monitors/{id}/pause"]).toMatchObject({
+      post: {
+        requestBody: {
+          content: { "application/json": { schema: { properties: { until: dateTime } } } },
+        },
+      },
+    });
     // Sign-up and sign-in are the only operations open without a session.
     const open = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
       Object.entries(item ?? {})

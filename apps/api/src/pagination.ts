@@ -9,8 +9,6 @@
 import { z } from "zod";
 import { Problem } from "./problems.js";
 
-export const DEFAULT_PAGE_SIZE = 50;
-
 export function encodeCursor(key: unknown): string {
   return Buffer.from(JSON.stringify(key), "utf8").toString("base64url");
 }
@@ -56,8 +54,3 @@ export function pageOf<T>(
     nextCursor: rows.length > limit && last !== undefined ? encodeCursor(keyOf(last)) : null,
   };
 }
-
-export const pageQuerySchema = z.object({
-  cursor: z.string().max(512).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(DEFAULT_PAGE_SIZE),
-});

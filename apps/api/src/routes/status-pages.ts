@@ -8,99 +8,18 @@
 import { statusPages, type StatusPageError, type StatusPageWithMonitors } from "@sentinel/db";
 import { audit, projects } from "@sentinel/db";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
+import {
+  createStatusPageBodySchema,
+  emptySchema,
+  idParamsSchema,
+  listOf,
+  patchStatusPageBodySchema,
+  statusPageSchema,
+} from "@sentinel/contract";
+import type { z } from "zod";
 import { requireAuth, type AppDeps } from "../context.js";
 import { notFound, Problem } from "../problems.js";
-import { compact, emptySchema, idParamsSchema, listOf, responses, slugSchema } from "../schemas.js";
-
-const themeSchema = z
-  .strictObject({
-    accentColor: z
-      .string()
-      .regex(/^#[0-9a-fA-F]{6}$/, { error: 'must be a hex colour such as "#0a7cff"' })
-      .optional(),
-    logoUrl: z
-      .url({ protocol: /^https$/, error: "must be an https URL" })
-      .max(2048)
-      .optional(),
-  })
-  .meta({ id: "StatusPageTheme" });
-
-/** Input copy: absent keys stay absent, as the stored theme expects. */
-const themeInputSchema = themeSchema.transform((theme) => compact(theme));
-
-const shownMonitorsSchema = z
-  .array(
-    z.object({
-      monitorId: z.uuid(),
-      displayName: z.string().trim().min(1).max(200),
-      sortOrder: z.int().min(0).max(10_000).default(0),
-      groupName: z.string().trim().min(1).max(100).nullable().default(null),
-    }),
-  )
-  .max(100)
-  .refine((entries) => new Set(entries.map((entry) => entry.monitorId)).size === entries.length, {
-    error: "each monitor may appear once",
-  })
-  .describe("Replaces the monitors shown. Each must belong to the page's project.");
-
-const settingFields = {
-  slug: slugSchema,
-  title: z.string().trim().min(1).max(200),
-  description: z.string().max(2000),
-  customDomain: z
-    .hostname({ error: "must be a hostname such as status.example.com" })
-    .max(253)
-    .transform((value) => value.toLowerCase())
-    .nullable(),
-  published: z.boolean(),
-  showUptimePercentage: z.boolean(),
-  showLatency: z.boolean(),
-  theme: themeInputSchema,
-};
-
-const createStatusPageSchema = z.object({
-  projectId: z.uuid(),
-  slug: settingFields.slug,
-  title: settingFields.title,
-  description: settingFields.description.default(""),
-  customDomain: settingFields.customDomain.default(null),
-  published: settingFields.published.default(false),
-  showUptimePercentage: settingFields.showUptimePercentage.default(true),
-  showLatency: settingFields.showLatency.default(false),
-  theme: settingFields.theme.default({}),
-  monitors: shownMonitorsSchema.default([]),
-});
-
-const patchStatusPageSchema = z
-  .object(settingFields)
-  .partial()
-  .extend({ monitors: shownMonitorsSchema.optional() });
-
-export const statusPageSchema = z
-  .object({
-    id: z.uuid(),
-    projectId: z.uuid(),
-    slug: z.string(),
-    title: z.string(),
-    description: z.string(),
-    customDomain: z.string().nullable(),
-    customDomainVerifiedAt: z.date().nullable(),
-    published: z.boolean(),
-    showUptimePercentage: z.boolean(),
-    showLatency: z.boolean(),
-    theme: themeSchema,
-    monitors: z.array(
-      z.object({
-        monitorId: z.uuid(),
-        displayName: z.string(),
-        sortOrder: z.int(),
-        groupName: z.string().nullable(),
-      }),
-    ),
-    createdAt: z.date(),
-  })
-  .meta({ id: "StatusPage" });
+import { compact, responses } from "../schemas.js";
 
 function toStatusPage({
   page,
@@ -174,7 +93,7 @@ export function statusPageRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         schema: {
           tags: ["status pages"],
           summary: "Create a status page",
-          body: createStatusPageSchema,
+          body: createStatusPageBodySchema,
           response: responses({ 201: statusPageSchema }),
         },
       },
@@ -200,7 +119,7 @@ export function statusPageRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           summary: "Change a status page or the monitors it shows",
           description: "Changing the custom domain clears its verification.",
           params: idParamsSchema,
-          body: patchStatusPageSchema,
+          body: patchStatusPageBodySchema,
           response: responses({ 200: statusPageSchema }),
         },
       },

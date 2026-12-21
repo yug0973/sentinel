@@ -9,15 +9,7 @@
  * DNS resolution (§4.3) — because a hostname that is public today can point
  * at 127.0.0.1 tomorrow; checking it here would only give false comfort.
  */
-import {
-  CHECK_OUTCOMES,
-  ERROR_CLASSES,
-  HTTP_METHODS,
-  INCIDENT_SEVERITIES,
-  KEYWORD_MATCHES,
-  MONITOR_STATUSES,
-  MONITOR_TYPES,
-} from "@sentinel/core";
+import { HTTP_METHODS } from "@sentinel/core";
 import {
   audit,
   channels,
@@ -32,116 +24,40 @@ import {
 import { monitorProbeDefinition } from "@sentinel/probe";
 import { probeJobMonitorSchema, runIdFor, type ProbeJob } from "@sentinel/queue";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
-import { requireAuth, type AppDeps } from "../context.js";
+import type { checkResultSchema, rollupSchema } from "@sentinel/contract";
 import {
-  decodeCursor,
-  DEFAULT_PAGE_SIZE,
-  pageOf,
-  pageQuerySchema,
-  timeIdCursorSchema,
-} from "../pagination.js";
-import { notFound, Problem } from "../problems.js";
-import { enforceRateLimit, RATE_LIMITS } from "../rate-limit.js";
-import {
-  compact,
+  checkNowResponseSchema,
+  createMonitorBodySchema,
   emptySchema,
   idParamsSchema,
-  instantSchema,
+  incidentPageQuerySchema,
+  incidentSchema,
   listOf,
+  monitorDetailSchema,
+  monitorSchema,
   pageOf as pageSchemaOf,
-  responses,
-} from "../schemas.js";
-import { incidentPage, incidentPageQuerySchema, incidentSchema } from "./incidents.js";
+  patchMonitorBodySchema,
+  pauseMonitorBodySchema,
+  REGIONS,
+  resultsQuerySchema,
+  resultsResponseSchema,
+  uptimeQuerySchema,
+  uptimeSchema,
+} from "@sentinel/contract";
+import { z } from "zod";
+import { requireAuth, type AppDeps } from "../context.js";
+import { decodeCursor, pageOf, timeIdCursorSchema } from "../pagination.js";
+import { notFound, Problem } from "../problems.js";
+import { enforceRateLimit, RATE_LIMITS } from "../rate-limit.js";
+import { compact, responses } from "../schemas.js";
+import { incidentPage } from "./incidents.js";
 
-/** v1 probes from one region (§12 puts multi-region out of scope). */
-const REGIONS = ["default"] as const;
 const DAY_MS = 86_400_000;
 /** Longest range per resolution: bounds every history query by an index range. */
 const MAX_RANGE_MS = { raw: 7 * DAY_MS, hourly: 90 * DAY_MS, daily: 400 * DAY_MS } as const;
 const MAX_PAUSE_MS = 365 * DAY_MS;
 
-// ─── Input ───────────────────────────────────────────────────────────────────
-
-const headerName = z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,256}$/, {
-  error: "must be a valid HTTP header name",
-});
-
-const settingFields = {
-  name: z.string().trim().min(1).max(200),
-  type: z.enum(MONITOR_TYPES),
-  target: z
-    .string()
-    .trim()
-    .min(1)
-    .max(2048)
-    .describe("A URL for http and keyword monitors; host:port for tcp; a host for ssl."),
-  method: z.enum(HTTP_METHODS),
-  headers: z
-    .record(headerName, z.string().max(8192))
-    .refine((value) => Object.keys(value).length <= 50, { error: "at most 50 headers" }),
-  body: z.string().max(32_768).nullable(),
-  expectedStatusCodes: z.array(z.int().min(100).max(599)).min(1).max(50),
-  keyword: z.string().min(1).max(1024).nullable(),
-  keywordMatch: z.enum(KEYWORD_MATCHES).nullable(),
-  intervalSeconds: z.int().min(30).max(86_400),
-  timeoutMs: z.int().min(1).max(30_000),
-  degradedLatencyMs: z.int().positive().max(30_000).nullable(),
-  failureThreshold: z.int().min(1).max(100),
-  recoveryThreshold: z.int().min(1).max(100),
-  sslWarnDays: z.int().min(1).max(365),
-  followRedirects: z.boolean(),
-  verifyTls: z.boolean(),
-  regions: z.array(z.enum(REGIONS)).min(1).max(REGIONS.length),
-  enabled: z.boolean(),
-};
-
-const channelLinksSchema = z
-  .array(
-    z.object({
-      channelId: z.uuid(),
-      minSeverity: z
-        .enum(INCIDENT_SEVERITIES)
-        .default("degraded")
-        .describe("`down` to be told only of outages; `degraded` for slowness too."),
-    }),
-  )
-  .max(20)
-  .refine((links) => new Set(links.map((link) => link.channelId)).size === links.length, {
-    error: "each channel may appear once",
-  })
-  .describe("Replaces the channels this monitor notifies.");
-
-const createMonitorSchema = z.object({
-  projectId: z.uuid(),
-  name: settingFields.name,
-  type: settingFields.type,
-  target: settingFields.target,
-  method: settingFields.method.default("GET"),
-  headers: settingFields.headers.default({}),
-  body: settingFields.body.default(null),
-  expectedStatusCodes: settingFields.expectedStatusCodes.default([200]),
-  keyword: settingFields.keyword.default(null),
-  keywordMatch: settingFields.keywordMatch.default(null),
-  intervalSeconds: settingFields.intervalSeconds,
-  timeoutMs: settingFields.timeoutMs.default(10_000),
-  degradedLatencyMs: settingFields.degradedLatencyMs.default(null),
-  failureThreshold: settingFields.failureThreshold.default(3),
-  recoveryThreshold: settingFields.recoveryThreshold.default(2),
-  sslWarnDays: settingFields.sslWarnDays.default(14),
-  followRedirects: settingFields.followRedirects.default(true),
-  verifyTls: settingFields.verifyTls.default(true),
-  regions: settingFields.regions.default(["default"]),
-  enabled: settingFields.enabled.default(true),
-  channels: channelLinksSchema.default([]),
-});
-
-const patchMonitorSchema = z
-  .object(settingFields)
-  .partial()
-  .extend({ channels: channelLinksSchema.optional() });
-
-type Settings = Omit<z.output<typeof createMonitorSchema>, "projectId" | "channels">;
+type Settings = Omit<z.output<typeof createMonitorBodySchema>, "projectId" | "channels">;
 
 /**
  * Cross-field rules, then the worker's own mapping: a saved monitor is a
@@ -194,48 +110,6 @@ function settingsOf(monitor: Monitor): Settings {
 
 // ─── Output ──────────────────────────────────────────────────────────────────
 
-const channelLinkSchema = z.object({
-  channelId: z.uuid(),
-  minSeverity: z.enum(INCIDENT_SEVERITIES),
-});
-
-export const monitorSchema = z
-  .object({
-    id: z.uuid(),
-    projectId: z.uuid(),
-    name: z.string(),
-    type: z.enum(MONITOR_TYPES),
-    target: z.string(),
-    method: z.string(),
-    headers: z.record(z.string(), z.string()),
-    body: z.string().nullable(),
-    expectedStatusCodes: z.array(z.int()),
-    keyword: z.string().nullable(),
-    keywordMatch: z.enum(KEYWORD_MATCHES).nullable(),
-    intervalSeconds: z.int(),
-    timeoutMs: z.int(),
-    degradedLatencyMs: z.int().nullable(),
-    failureThreshold: z.int(),
-    recoveryThreshold: z.int(),
-    sslWarnDays: z.int(),
-    followRedirects: z.boolean(),
-    verifyTls: z.boolean(),
-    regions: z.array(z.string()),
-    enabled: z.boolean(),
-    status: z.enum(MONITOR_STATUSES),
-    pausedUntil: z.date().nullable(),
-    flappingUntil: z.date().nullable(),
-    lastCheckedAt: z.date().nullable(),
-    nextRunAt: z.date(),
-    createdAt: z.date(),
-    updatedAt: z.date(),
-  })
-  .meta({ id: "Monitor" });
-
-const monitorDetailSchema = monitorSchema
-  .extend({ channels: z.array(channelLinkSchema) })
-  .meta({ id: "MonitorDetail" });
-
 function toMonitor(monitor: Monitor): z.infer<typeof monitorSchema> {
   return {
     id: monitor.id,
@@ -273,40 +147,6 @@ function toDetail(monitor: Monitor, links: readonly MonitorChannelLink[]) {
   return { ...toMonitor(monitor), channels: [...links] };
 }
 
-const checkResultSchema = z
-  .object({
-    scheduledFor: z.date(),
-    executedAt: z.date(),
-    region: z.string(),
-    outcome: z.enum(CHECK_OUTCOMES),
-    statusCode: z.int().nullable(),
-    latencyMs: z.int().nullable(),
-    dnsMs: z.int().nullable(),
-    connectMs: z.int().nullable(),
-    tlsMs: z.int().nullable(),
-    ttfbMs: z.int().nullable(),
-    errorClass: z.enum(ERROR_CLASSES).nullable(),
-    errorMessage: z.string().nullable(),
-    tlsExpiresAt: z.date().nullable(),
-  })
-  .meta({ id: "CheckResult" });
-
-const rollupSchema = z
-  .object({
-    bucket: z.date(),
-    region: z.string(),
-    total: z.int(),
-    successCount: z.int(),
-    degradedCount: z.int(),
-    failureCount: z.int(),
-    p50Ms: z.int().nullable(),
-    p95Ms: z.int().nullable(),
-    p99Ms: z.int().nullable(),
-    minMs: z.int().nullable(),
-    maxMs: z.int().nullable(),
-  })
-  .meta({ id: "Rollup" });
-
 function toCheckResult(row: CheckResult): z.infer<typeof checkResultSchema> {
   return {
     scheduledFor: row.scheduledFor,
@@ -340,39 +180,6 @@ function toRollup(row: RollupRow): z.infer<typeof rollupSchema> {
     maxMs: row.maxMs,
   };
 }
-
-const resultsQuerySchema = z.object({
-  from: instantSchema.optional().describe("Default: 24 hours before `to`."),
-  to: instantSchema.optional().describe("Default: now."),
-  resolution: z.enum(["raw", "hourly", "daily"]).default("raw"),
-  cursor: pageQuerySchema.shape.cursor.describe("raw only."),
-  limit: z.coerce.number().int().min(1).max(1000).default(DEFAULT_PAGE_SIZE).describe("raw only."),
-});
-
-const resultsResponseSchema = z
-  .object({
-    resolution: z.enum(["raw", "hourly", "daily"]),
-    from: z.date(),
-    to: z.date(),
-    results: z.array(checkResultSchema).describe("raw: newest first, paged."),
-    rollups: z.array(rollupSchema).describe("hourly and daily: oldest first, whole range."),
-    nextCursor: z.string().nullable(),
-  })
-  .meta({ id: "MonitorResults" });
-
-const uptimeSchema = z
-  .object({
-    days: z.int(),
-    total: z.int(),
-    successCount: z.int(),
-    degradedCount: z.int(),
-    failureCount: z.int(),
-    uptime: z
-      .number()
-      .nullable()
-      .describe("(success + degraded) / total over the window; null before any data is rolled up."),
-  })
-  .meta({ id: "Uptime" });
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
@@ -417,7 +224,7 @@ export function monitorRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         schema: {
           tags: ["monitors"],
           summary: "Create a monitor",
-          body: createMonitorSchema,
+          body: createMonitorBodySchema,
           response: responses({ 201: monitorDetailSchema }),
         },
       },
@@ -466,7 +273,7 @@ export function monitorRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["monitors"],
           summary: "Change a monitor's settings or channels",
           params: idParamsSchema,
-          body: patchMonitorSchema,
+          body: patchMonitorBodySchema,
           response: responses({ 200: monitorDetailSchema }),
         },
       },
@@ -523,7 +330,7 @@ export function monitorRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["monitors"],
           summary: "Pause checks and notifications until a time",
           params: idParamsSchema,
-          body: z.object({ until: instantSchema }),
+          body: pauseMonitorBodySchema,
           response: responses({ 200: monitorSchema }),
         },
       },
@@ -571,13 +378,7 @@ export function monitorRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           description:
             "Enqueues one probe per region. The result is recorded and evaluated like any scheduled run.",
           params: idParamsSchema,
-          response: responses({
-            202: z.object({
-              runId: z.string(),
-              scheduledFor: z.date(),
-              regions: z.array(z.string()),
-            }),
-          }),
+          response: responses({ 202: checkNowResponseSchema }),
         },
       },
       async (request, reply) => {
@@ -692,7 +493,7 @@ export function monitorRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["monitors"],
           summary: "Uptime over the last N days, from daily rollups",
           params: idParamsSchema,
-          querystring: z.object({ days: z.coerce.number().int().min(1).max(365).default(30) }),
+          querystring: uptimeQuerySchema,
           response: responses({ 200: uptimeSchema }),
         },
       },

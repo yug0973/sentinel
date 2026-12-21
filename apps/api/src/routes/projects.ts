@@ -4,21 +4,18 @@
  */
 import { audit, projects, type Project } from "@sentinel/db";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
+import {
+  createProjectBodySchema,
+  emptySchema,
+  idParamsSchema,
+  listOf,
+  patchProjectBodySchema,
+  projectSchema,
+} from "@sentinel/contract";
+import type { z } from "zod";
 import { requireAuth, type AppDeps } from "../context.js";
 import { notFound, Problem } from "../problems.js";
-import { emptySchema, idParamsSchema, listOf, responses, slugSchema } from "../schemas.js";
-
-const nameSchema = z.string().trim().min(1).max(100);
-
-export const projectSchema = z
-  .object({
-    id: z.uuid(),
-    name: z.string(),
-    slug: z.string(),
-    createdAt: z.date(),
-  })
-  .meta({ id: "Project" });
+import { responses } from "../schemas.js";
 
 function toProject(project: Project): z.infer<typeof projectSchema> {
   return { id: project.id, name: project.name, slug: project.slug, createdAt: project.createdAt };
@@ -52,7 +49,7 @@ export function projectRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         schema: {
           tags: ["projects"],
           summary: "Create a project",
-          body: z.object({ name: nameSchema, slug: slugSchema }),
+          body: createProjectBodySchema,
           response: responses({ 201: projectSchema }),
         },
       },
@@ -71,7 +68,7 @@ export function projectRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["projects"],
           summary: "Rename a project or change its slug",
           params: idParamsSchema,
-          body: z.object({ name: nameSchema.optional(), slug: slugSchema.optional() }),
+          body: patchProjectBodySchema,
           response: responses({ 200: projectSchema }),
         },
       },

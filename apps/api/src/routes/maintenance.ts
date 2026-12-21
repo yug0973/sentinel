@@ -4,24 +4,22 @@
  */
 import { audit, maintenance, monitors, type MaintenanceWindow } from "@sentinel/db";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
+import {
+  createMaintenanceBodySchema,
+  emptySchema,
+  idParamsSchema,
+  listOf,
+  maintenanceQuerySchema,
+  maintenanceWindowSchema,
+  MAX_MAINTENANCE_WINDOW_DAYS,
+} from "@sentinel/contract";
+import type { z } from "zod";
 import { requireAuth, type AppDeps } from "../context.js";
 import { notFound, Problem } from "../problems.js";
-import { emptySchema, idParamsSchema, instantSchema, listOf, responses } from "../schemas.js";
+import { responses } from "../schemas.js";
 
 /** A window longer than this is a pause, not maintenance. */
-const MAX_WINDOW_MS = 30 * 86_400_000;
-
-export const maintenanceWindowSchema = z
-  .object({
-    id: z.uuid(),
-    monitorId: z.uuid(),
-    title: z.string(),
-    startsAt: z.date(),
-    endsAt: z.date(),
-    createdAt: z.date(),
-  })
-  .meta({ id: "MaintenanceWindow" });
+const MAX_WINDOW_MS = MAX_MAINTENANCE_WINDOW_DAYS * 86_400_000;
 
 function toWindow(window: MaintenanceWindow): z.infer<typeof maintenanceWindowSchema> {
   return {
@@ -44,14 +42,7 @@ export function maintenanceRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         schema: {
           tags: ["maintenance"],
           summary: "List maintenance windows on your monitors, by start time",
-          querystring: z.object({
-            monitorId: z.uuid().optional(),
-            current: z
-              .enum(["true", "false"])
-              .default("false")
-              .transform((value) => value === "true")
-              .describe("Only windows that have not yet ended."),
-          }),
+          querystring: maintenanceQuerySchema,
           response: responses({ 200: listOf(maintenanceWindowSchema) }),
         },
       },
@@ -72,12 +63,7 @@ export function maintenanceRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         schema: {
           tags: ["maintenance"],
           summary: "Schedule a maintenance window",
-          body: z.object({
-            monitorId: z.uuid(),
-            title: z.string().trim().min(1).max(200),
-            startsAt: instantSchema,
-            endsAt: instantSchema,
-          }),
+          body: createMaintenanceBodySchema,
           response: responses({ 201: maintenanceWindowSchema }),
         },
       },

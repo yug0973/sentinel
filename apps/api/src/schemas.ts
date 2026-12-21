@@ -1,43 +1,9 @@
 /**
- * Schema pieces shared by every route. One Zod definition per shape serves
- * request validation, response serialisation and the OpenAPI document.
+ * Route helpers. The shapes live in @sentinel/contract, shared with the
+ * dashboard; this module adds what only the server needs.
  */
-import { z } from "zod";
-import { problemSchema } from "./problems.js";
-
-/** `/:id` on every resource. A malformed id is a 400, never a database error. */
-export const idParamsSchema = z.object({ id: z.uuid({ error: "must be a UUID" }) });
-
-/** An instant from a client: an ISO 8601 timestamp with an explicit offset. */
-export const instantSchema = z.iso
-  .datetime({ offset: true, error: "must be an ISO 8601 timestamp with an offset" })
-  .transform((value) => new Date(value));
-
-/** Lowercase words joined by single hyphens, as projects and status pages use. */
-export const slugSchema = z
-  .string()
-  .max(64)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
-    error: "must be lowercase letters and digits joined by single hyphens",
-  });
-
-export const emptySchema = z.null().describe("No content.");
-
-/** A list that is returned whole: these collections stay small per account. */
-export function listOf<T extends z.ZodType>(item: T) {
-  return z.object({ items: z.array(item) });
-}
-
-/** A list that grows without bound, paged by opaque cursor (§8.4). */
-export function pageOf<T extends z.ZodType>(item: T) {
-  return z.object({
-    items: z.array(item),
-    nextCursor: z
-      .string()
-      .nullable()
-      .describe("Pass as `cursor` to fetch the next page; null on the last page."),
-  });
-}
+import { problemSchema } from "@sentinel/contract";
+import type { z } from "zod";
 
 /**
  * A route's responses: the success shapes given, plus problem details for
