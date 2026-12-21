@@ -112,6 +112,22 @@ export interface DeadLetter {
   readonly failedAt: string;
 }
 
+/**
+ * Raw XADD of a dead letter, for producers that dead-letter work which did
+ * not arrive as a stream message (the notifier's exhausted deliveries).
+ */
+export function deadLetterCommand(deadLetterStream: string, letter: DeadLetter): string[] {
+  return [
+    "xadd",
+    deadLetterStream,
+    "MAXLEN",
+    "~",
+    String(STREAM_MAX_LENGTH),
+    "*",
+    ...Object.entries(letter).flatMap(([field, value]) => [field, String(value)]),
+  ];
+}
+
 export interface StreamConsumerOptions<T> {
   readonly redis: Redis;
   readonly names: StreamNames;
@@ -210,15 +226,7 @@ export class StreamConsumer<T> {
     };
     const results = await this.redis
       .multi([
-        [
-          "xadd",
-          this.names.deadLetterStream,
-          "MAXLEN",
-          "~",
-          String(STREAM_MAX_LENGTH),
-          "*",
-          ...Object.entries(letter).flatMap(([field, value]) => [field, String(value)]),
-        ],
+        deadLetterCommand(this.names.deadLetterStream, letter),
         ["xack", this.names.stream, this.names.group, id],
       ])
       .exec();
