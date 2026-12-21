@@ -17,10 +17,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --coverage"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^4.1.12",
     "typescript": "~6.0.3",
     "vitest": "^4.1.12"
   }
