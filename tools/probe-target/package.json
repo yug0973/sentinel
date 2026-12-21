@@ -1,0 +1,23 @@
+{
+  "name": "@sentinel/probe-target",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A controllable HTTP target for probe, integration and end-to-end tests.",
+  "type": "module",
+  "exports": {
+    ".": "./src/server.ts"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}
