@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "../src/index.js";
+import { ConfigError, parseConfig, parseDatabaseConfig } from "../src/index.js";
 
 const ENCRYPTION_KEY = randomBytes(32).toString("base64");
 const SESSION_SECRET = "s".repeat(48);
@@ -210,5 +210,24 @@ describe("parseConfig", () => {
         expect(message).not.toContain(leakyKey);
       }
     });
+  });
+});
+
+describe("parseDatabaseConfig", () => {
+  it("needs only DATABASE_URL and ignores unrelated secrets", () => {
+    const config = parseDatabaseConfig({ DATABASE_URL: "postgres://u:p@localhost:5432/db" });
+    expect(config).toEqual({
+      env: "development",
+      logLevel: "info",
+      database: { url: "postgres://u:p@localhost:5432/db" },
+    });
+    expect(Object.isFrozen(config.database)).toBe(true);
+  });
+
+  it("rejects a missing or non-postgres DATABASE_URL", () => {
+    expect(() => parseDatabaseConfig({})).toThrow(ConfigError);
+    expect(() => parseDatabaseConfig({ DATABASE_URL: "redis://localhost" })).toThrow(
+      /DATABASE_URL: must be a postgres/,
+    );
   });
 });

@@ -21,20 +21,24 @@ const baseUrl = z
 export const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export const NODE_ENVS = ["development", "test", "production"] as const;
 
+const nodeEnv = z.enum(NODE_ENVS).default("development");
+const logLevel = z.enum(LOG_LEVELS).default("info");
+const databaseUrl = z.url({
+  protocol: /^postgres(?:ql)?$/,
+  error: "must be a postgres:// or postgresql:// URL",
+});
+
 /**
  * The raw shape of `process.env`, exactly as the spec (§11.1) names it.
  * Every value arrives as a string; coercion and defaults happen here.
  */
 export const envSchema = z
   .object({
-    NODE_ENV: z.enum(NODE_ENVS).default("development"),
-    LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
+    NODE_ENV: nodeEnv,
+    LOG_LEVEL: logLevel,
     PORT: intInRange(1, 65_535).default(3000),
 
-    DATABASE_URL: z.url({
-      protocol: /^postgres(?:ql)?$/,
-      error: "must be a postgres:// or postgresql:// URL",
-    }),
+    DATABASE_URL: databaseUrl,
     REDIS_URL: z.url({ protocol: /^rediss?$/, error: "must be a redis:// or rediss:// URL" }),
 
     SESSION_SECRET: z.string().min(MIN_SESSION_SECRET_LENGTH, {
@@ -123,3 +127,22 @@ export type RawEnv = z.input<typeof envSchema>;
 export type Config = z.output<typeof envSchema>;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 export type NodeEnv = (typeof NODE_ENVS)[number];
+
+/**
+ * The subset needed by database tooling — migrations (run as a release
+ * command, §11.5) and the seed script — which must not demand session
+ * secrets or email credentials it never uses.
+ */
+export const databaseEnvSchema = z
+  .object({
+    NODE_ENV: nodeEnv,
+    LOG_LEVEL: logLevel,
+    DATABASE_URL: databaseUrl,
+  })
+  .transform((env) => ({
+    env: env.NODE_ENV,
+    logLevel: env.LOG_LEVEL,
+    database: { url: env.DATABASE_URL },
+  }));
+
+export type DatabaseConfig = z.output<typeof databaseEnvSchema>;
