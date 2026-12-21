@@ -17,8 +17,7 @@
     "test:integration": {
       "inputs": ["src/**", "test/**", "*.ts", "package.json"],
       "outputs": [],
-      "cache": false,
-      "env": ["DATABASE_URL", "REDIS_URL"]
+      "cache": false
     }
   }
 }
