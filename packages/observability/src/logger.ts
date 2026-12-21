@@ -2,7 +2,7 @@ import { pino, type DestinationStream, type Logger, type LevelWithSilent } from 
 
 export type { Logger } from "pino";
 
-export const SERVICE_NAMES = ["api", "dispatcher", "worker", "notifier"] as const;
+export const SERVICE_NAMES = ["api", "dispatcher", "worker", "notifier", "migrate"] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
 export interface LoggerOptions {
