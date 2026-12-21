@@ -3,6 +3,7 @@ import { createMetrics, renderMetrics } from "../src/index.js";
 
 const SPEC_METRICS = [
   ["sentinel_dispatch_lag_seconds", "histogram"],
+  ["sentinel_dispatch_batch_size", "histogram"],
   ["sentinel_queue_depth", "gauge"],
   ["sentinel_queue_pending", "gauge"],
   ["sentinel_probe_duration_seconds", "histogram"],
