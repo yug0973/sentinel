@@ -3,7 +3,7 @@
  * token; the database stores only its keyed hash, so a leaked sessions table
  * cannot be replayed. Revocation is a DELETE.
  */
-import { and, eq, gt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import type { Executor } from "../client.js";
 import { sessions, users } from "../schema/index.js";
 import type { User } from "./users.js";
@@ -71,6 +71,32 @@ export async function touchSession(
 
 export async function deleteSession(db: Executor, id: string): Promise<void> {
   await db.delete(sessions).where(eq(sessions.id, id));
+}
+
+/** A user's unexpired sessions, most recently used first: the devices signed in. */
+export async function listSessionsForUser(
+  db: Executor,
+  userId: string,
+  now: Date = new Date(),
+): Promise<Session[]> {
+  return db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, now)))
+    .orderBy(desc(sessions.lastUsedAt), desc(sessions.id));
+}
+
+/** Signs out one device of a user. False when no such session is theirs. */
+export async function deleteSessionForUser(
+  db: Executor,
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  const rows = await db
+    .delete(sessions)
+    .where(and(eq(sessions.id, id), eq(sessions.userId, userId)))
+    .returning({ id: sessions.id });
+  return rows.length === 1;
 }
 
 /** Signs out every other device, e.g. after a password change. */
