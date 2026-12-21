@@ -93,6 +93,13 @@ export const envSchema = z
     RESEND_API_KEY: resendApiKey,
     EMAIL_FROM: emailFrom,
 
+    /**
+     * How many reverse proxies sit in front of the API. The client address
+     * (for per-IP rate limits and audit) is read that many hops back in
+     * X-Forwarded-For; 0 trusts no forwarding header at all.
+     */
+    TRUST_PROXY_HOPS: intInRange(0, 5).default(0),
+
     ...pipelineFields,
   })
   .superRefine((env, ctx) => {
@@ -118,6 +125,7 @@ export const envSchema = z
     database: { url: env.DATABASE_URL },
     redis: { url: env.REDIS_URL },
     session: { secret: env.SESSION_SECRET },
+    http: { trustProxyHops: env.TRUST_PROXY_HOPS },
     encryption: { key: env.ENCRYPTION_KEY },
     urls: { public: env.PUBLIC_BASE_URL, status: env.STATUS_BASE_URL },
     email: {

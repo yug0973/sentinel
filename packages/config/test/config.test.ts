@@ -53,6 +53,7 @@ describe("parseConfig", () => {
       database: { url: "postgres://sentinel:sentinel@localhost:5432/sentinel" },
       redis: { url: "redis://localhost:6379" },
       session: { secret: SESSION_SECRET },
+      http: { trustProxyHops: 0 },
       urls: { public: "http://localhost:3000", status: "http://localhost:3000/s" },
       email: { resendApiKey: null, from: null },
       dispatcher: { batchSize: 200, tickMs: 1000 },
@@ -139,6 +140,7 @@ describe("parseConfig", () => {
     ["VISIBILITY_TIMEOUT_MS", "1000", "at least 5000"],
     ["MAX_DELIVERY_ATTEMPTS", "0", "at least 1"],
     ["EMAIL_FROM", "not-an-email", "address@domain"],
+    ["TRUST_PROXY_HOPS", "6", "at most 5"],
   ])("rejects %s=%j", (variable, value, expected) => {
     const issues = issuesOf({ ...validEnv(), [variable]: value });
     expect(issues.get(variable)).toContain(expected);
