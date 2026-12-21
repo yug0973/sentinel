@@ -1,0 +1,64 @@
+import { ConfigError, type ConfigIssue } from "./errors.js";
+import { envSchema, type Config } from "./schema.js";
+
+export { ConfigError, type ConfigIssue } from "./errors.js";
+export { LOG_LEVELS, NODE_ENVS, envSchema } from "./schema.js";
+export type { Config, LogLevel, NodeEnv, RawEnv } from "./schema.js";
+
+type EnvSource = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Recursively freezes plain objects. Binary views (the decoded encryption key)
+ * cannot be frozen by the runtime and are left as-is; their owning object is
+ * still frozen, so the reference itself cannot be replaced.
+ */
+function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== "object" || ArrayBuffer.isView(value)) {
+    return value;
+  }
+  for (const nested of Object.values(value)) {
+    deepFreeze(nested);
+  }
+  return Object.freeze(value);
+}
+
+/** Empty strings in a .env file mean "unset", not "set to the empty string". */
+function normalise(source: EnvSource): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value !== undefined && value.trim() !== "") {
+      out[key] = value.trim();
+    }
+  }
+  return out;
+}
+
+/**
+ * Validates an environment and returns a deeply frozen config.
+ * Pure: takes the environment as an argument so it can be tested in isolation.
+ *
+ * @throws {ConfigError} listing every invalid or missing variable at once.
+ */
+export function parseConfig(source: EnvSource): Readonly<Config> {
+  const result = envSchema.safeParse(normalise(source));
+  if (!result.success) {
+    const issues: ConfigIssue[] = result.error.issues.map((issue) => ({
+      variable: issue.path.map(String).join(".") || "(root)",
+      message: issue.message,
+    }));
+    throw new ConfigError(issues);
+  }
+  return deepFreeze(result.data);
+}
+
+let cached: Readonly<Config> | undefined;
+
+/**
+ * Parses `process.env` once per process and memoises the result.
+ * Call it at the top of each process entrypoint so a bad environment
+ * crashes the process before it accepts any work.
+ */
+export function loadConfig(): Readonly<Config> {
+  cached ??= parseConfig(process.env);
+  return cached;
+}
