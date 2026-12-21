@@ -1,0 +1,43 @@
+{
+  "name": "@sentinel/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Drizzle schema, forward-only SQL migrations, partition maintenance and typed repositories.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@sentinel/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "migrations"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "migrate": "tsx --conditions=@sentinel/source src/cli/migrate.ts",
+    "seed": "tsx --conditions=@sentinel/source src/cli/seed.ts",
+    "migrate:prod": "node dist/cli/migrate.js"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "@sentinel/config": "workspace:*",
+    "@sentinel/core": "workspace:*",
+    "@sentinel/observability": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.3",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}
