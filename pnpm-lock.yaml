@@ -70,6 +70,46 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
+  apps/worker:
+    dependencies:
+      '@sentinel/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@sentinel/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@sentinel/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@sentinel/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+      '@sentinel/probe':
+        specifier: workspace:*
+        version: link:../../packages/probe
+      '@sentinel/queue':
+        specifier: workspace:*
+        version: link:../../packages/queue
+      ioredis:
+        specifier: ^6.2.0
+        version: 6.2.0
+    devDependencies:
+      '@sentinel/probe-target':
+        specifier: workspace:*
+        version: link:../../tools/probe-target
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      tsx:
+        specifier: ^4.23.0
+        version: 4.23.16
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/config:
     dependencies:
       zod:
