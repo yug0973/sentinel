@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { notificationEventSchema, toNotificationEvent } from "../../src/jobs.js";
+import {
+  isChannelTest,
+  notificationEventSchema,
+  notifierMessageSchema,
+  toNotificationEvent,
+} from "../../src/jobs.js";
 
 const outbox = {
   id: 42,
@@ -33,5 +38,26 @@ describe("notification events", () => {
     expect(
       notificationEventSchema.safeParse({ ...toNotificationEvent(outbox), ...override }).success,
     ).toBe(false);
+  });
+});
+
+describe("notifier messages", () => {
+  const test = {
+    kind: "channel_test",
+    channelId: "9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e",
+    requestedAt: "2026-12-21T10:05:00.000Z",
+  } as const;
+
+  it("accepts both incident events and channel tests, and tells them apart", () => {
+    const event = notifierMessageSchema.parse(toNotificationEvent(outbox));
+    const parsedTest = notifierMessageSchema.parse(test);
+    expect(isChannelTest(event)).toBe(false);
+    expect(isChannelTest(parsedTest)).toBe(true);
+    expect(parsedTest).toEqual(test);
+  });
+
+  it("rejects a channel test with extra or malformed fields", () => {
+    expect(notifierMessageSchema.safeParse({ ...test, channelId: "nope" }).success).toBe(false);
+    expect(notifierMessageSchema.safeParse({ ...test, secret: "x" }).success).toBe(false);
   });
 });
