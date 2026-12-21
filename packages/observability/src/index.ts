@@ -12,6 +12,7 @@ export {
 export {
   DISPATCH_BATCH_BUCKETS,
   DISPATCH_LAG_BUCKETS,
+  HTTP_DURATION_BUCKETS,
   PROBE_DURATION_BUCKETS,
   createMetrics,
   renderMetrics,
