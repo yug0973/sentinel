@@ -25,7 +25,12 @@ import {
   type NewCheckResult,
 } from "@sentinel/db";
 import { withContext, type Logger, type SentinelMetrics } from "@sentinel/observability";
-import { executeProbe, type ProbeEnvironment, type ProbeOutcome } from "@sentinel/probe";
+import {
+  executeProbe,
+  monitorProbeDefinition,
+  type ProbeEnvironment,
+  type ProbeOutcome,
+} from "@sentinel/probe";
 import {
   toNotificationEvent,
   type HandlerResult,
@@ -34,7 +39,6 @@ import {
   type ProbeJob,
   type StreamProducer,
 } from "@sentinel/queue";
-import { toProbeDefinition } from "./definition.js";
 
 /** check_results.error_message is for humans; bound it. */
 const MAX_ERROR_MESSAGE_LENGTH = 1_000;
@@ -119,7 +123,7 @@ export function createProbeHandler(options: ProbeHandlerOptions): MessageHandler
     const logger = withContext(options.logger, { runId: job.runId, monitorId: job.monitorId });
     const executedAt = new Date();
 
-    const definition = toProbeDefinition(job.monitor);
+    const definition = monitorProbeDefinition(job.monitor);
     const outcome: ProbeOutcome = definition.ok
       ? await executeProbe(definition.value, signal, environment)
       : {
