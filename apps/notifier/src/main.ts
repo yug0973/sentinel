@@ -27,6 +27,9 @@ async function main(): Promise<void> {
   if (email === null) logger.warn("email is not configured; email channels will fail visibly");
 
   const database = createDatabase({
+    onConnectionError: (error) => {
+      logger.warn({ err: error }, "idle postgres connection lost; it will be replaced");
+    },
     url: config.database.url,
     applicationName: "sentinel-notifier",
     maxConnections: Math.min(config.notifier.concurrency, 20),
