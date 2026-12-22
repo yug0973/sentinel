@@ -1,18 +1,19 @@
 /**
  * p50/p95/p99 latency over a range, drawn with uPlot. Buckets without checks
- * break the lines instead of being bridged. The same numbers are available
+ * break the lines instead of being bridged. The legend reads out the interval
+ * under the pointer, or the latest one. The same numbers are available
  * as a table (§9.3), and the canvas itself is hidden from assistive tech.
  */
 import type { LatencySeries } from "@sentinel/contract";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { axisTimeLabels, formatMs, formatTime } from "../lib/format.js";
 
 const SERIES = [
-  { key: "p50Ms", label: "p50", dash: [] as number[], width: 1.5 },
-  { key: "p95Ms", label: "p95", dash: [6, 3], width: 2 },
-  { key: "p99Ms", label: "p99", dash: [2, 3], width: 1.5 },
+  { key: "p50Ms", label: "p50", colour: "--muted", dash: [] as number[], width: 1.5 },
+  { key: "p95Ms", label: "p95", colour: "--accent", dash: [] as number[], width: 2.25 },
+  { key: "p99Ms", label: "p99", colour: "--accent", dash: [2, 4], width: 1.5 },
 ] as const;
 
 type Column = (number | null)[];
@@ -33,6 +34,13 @@ export function toColumns(series: LatencySeries): [number[], Column, Column, Col
   return [xs, ...columns];
 }
 
+/** The bucket the legend describes: the hovered one if it has checks, else the latest that has. */
+export function readoutIndex(p95: Column, hovered: number | null): number | null {
+  if (hovered !== null && (p95[hovered] ?? null) !== null) return hovered;
+  const latest = p95.findLastIndex((value) => value !== null);
+  return latest === -1 ? null : latest;
+}
+
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -41,18 +49,25 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
   const container = useRef<HTMLDivElement>(null);
   const columns = useMemo(() => toColumns(series), [series]);
   const hasData = series.points.some((point) => point.p95Ms !== null);
+  const [hovered, setHovered] = useState<number | null>(null);
 
   useEffect(() => {
     const element = container.current;
     if (element === null || !hasData) return;
     const ink = cssVar("--muted");
     const grid = cssVar("--line");
-    const accent = cssVar("--accent");
     const options: uPlot.Options = {
       width: element.clientWidth,
       height: 240,
       legend: { show: false },
-      cursor: { drag: { x: false, y: false } },
+      cursor: { drag: { x: false, y: false }, y: false },
+      hooks: {
+        setCursor: [
+          (plot) => {
+            setHovered(plot.cursor.idx ?? null);
+          },
+        ],
+      },
       scales: { x: { time: true }, y: { range: (_u, _min, max) => [0, Math.max(10, max * 1.1)] } },
       axes: [
         {
@@ -75,11 +90,21 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
         {},
         ...SERIES.map((spec) => ({
           label: spec.label,
-          stroke: accent,
+          stroke: cssVar(spec.colour),
           width: spec.width,
           dash: [...spec.dash],
           spanGaps: false,
-          points: { show: false },
+          // A lone reading has no neighbour to draw a line to, so it gets a dot.
+          points: {
+            size: 5,
+            fill: cssVar(spec.colour),
+            filter: (_u: uPlot, index: number) =>
+              columns[index]?.flatMap((value, at, all) =>
+                value !== null && (all[at - 1] ?? null) === null && (all[at + 1] ?? null) === null
+                  ? [at]
+                  : [],
+              ) ?? [],
+          },
         })),
       ],
     };
@@ -95,14 +120,17 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
   }, [columns, hasData, timeZone]);
 
   const rows = series.points.filter((point) => point.total > 0);
+  const [xs, ...percentiles] = columns;
+  const shown = readoutIndex(percentiles[1], hovered);
+  const shownAt = shown === null ? undefined : xs[shown];
 
   return (
     <figure className="m-0">
       {hasData ? (
         <>
           <div ref={container} aria-hidden="true" className="w-full" />
-          <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
-            {SERIES.map((spec) => (
+          <figcaption className="num mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
+            {SERIES.map((spec, index) => (
               <span key={spec.key} className="inline-flex items-center gap-2">
                 <svg width="28" height="6" aria-hidden="true">
                   <line
@@ -110,17 +138,23 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
                     y1="3"
                     x2="28"
                     y2="3"
-                    stroke="var(--accent)"
+                    stroke={`var(${spec.colour})`}
                     strokeWidth={spec.width}
                     strokeDasharray={spec.dash.join(" ")}
                   />
                 </svg>
                 {spec.label}
+                <strong className="font-semibold text-ink">
+                  {formatMs(shown === null ? null : (percentiles[index]?.[shown] ?? null))}
+                </strong>
               </span>
             ))}
-            <span>
-              {series.source === "raw" ? "From individual checks" : `From ${series.source} rollups`}
-            </span>
+            {shownAt !== undefined && (
+              <span className="sm:ml-auto">
+                {shown === hovered ? "" : "Latest, "}
+                {formatTime(new Date(shownAt * 1000), timeZone)}
+              </span>
+            )}
           </figcaption>
         </>
       ) : (

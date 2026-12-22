@@ -45,13 +45,12 @@ export function IncidentsPage() {
         title="Incidents"
         description="Opened when a monitor fails past its threshold; closed when it recovers."
       />
-      <div role="group" aria-label="Show incidents" className="mb-4 flex gap-1">
+      <div role="group" aria-label="Show incidents" className="segmented mb-4">
         {FILTERS.map((option) => (
           <button
             key={option.value}
             type="button"
             aria-pressed={option.value === filter}
-            className={`btn py-1 text-sm ${option.value === filter ? "border-accent bg-raised" : ""}`}
             onClick={() => {
               setParams(option.value === "open" ? {} : { status: option.value }, { replace: true });
             }}
