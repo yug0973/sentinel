@@ -18,13 +18,29 @@
  *
  * Safe at N ≥ 1 instances with no coordination beyond SKIP LOCKED.
  */
-import { dispatch, partitions, type ClaimedRun, type Db } from "@sentinel/db";
+import { dispatch, incidents, partitions, type ClaimedRun, type Db } from "@sentinel/db";
 import type { Logger, SentinelMetrics } from "@sentinel/observability";
-import { runIdFor, type ProbeJob, type StreamProducer } from "@sentinel/queue";
+import {
+  runIdFor,
+  toNotificationEvent,
+  type NotificationEvent,
+  type ProbeJob,
+  type StreamProducer,
+} from "@sentinel/queue";
+
+/**
+ * Outbox events younger than this are left to the worker that wrote them,
+ * which publishes right after its commit; older ones were orphaned by a crash
+ * or a failed publish.
+ */
+export const OUTBOX_RELAY_AGE_MS = 30_000;
+const OUTBOX_RELAY_BATCH = 500;
 
 export interface DispatcherOptions {
   readonly db: Db;
   readonly producer: StreamProducer<ProbeJob>;
+  /** Where the outbox relay republishes orphaned incident events. */
+  readonly notifications: StreamProducer<NotificationEvent>;
   readonly metrics: SentinelMetrics;
   readonly logger: Logger;
   readonly batchSize: number;
@@ -42,6 +58,8 @@ export interface TickReport {
   readonly clamped: number;
   /** Monitors whose pause ended this tick. */
   readonly resumed: number;
+  /** Orphaned incident events republished by the outbox relay. */
+  readonly relayed: number;
 }
 
 export function jobsFor(run: ClaimedRun): ProbeJob[] {
@@ -102,11 +120,13 @@ export class Dispatcher {
     }
     metrics.dispatchBatchSize.observe(runs.length);
 
+    const relayed = await this.relayOutbox();
     const report: TickReport = {
       claimed: runs.length,
       enqueued: runs.reduce((sum, run) => sum + run.regions.length, 0),
       clamped: runs.filter((run) => run.clamped).length,
       resumed: resumed.length,
+      relayed,
     };
     if (report.clamped > 0) {
       this.options.logger.warn(
@@ -114,10 +134,33 @@ export class Dispatcher {
         "catch-up clamp abandoned stale backlog; monitors resume from now",
       );
     }
+    if (report.relayed > 0) {
+      this.options.logger.warn({ relayed }, "republished incident events orphaned in the outbox");
+    }
     if (report.resumed > 0) {
       this.options.logger.info({ monitorIds: resumed }, "resumed monitors whose pause expired");
     }
     return report;
+  }
+
+  /**
+   * Publishes outbox events that their worker never published (it crashed
+   * after commit, or Redis was briefly unavailable). Claimed with SKIP LOCKED
+   * and published before commit, like dispatch itself: a commit failure only
+   * repeats an event, which the notifier deduplicates.
+   */
+  async relayOutbox(): Promise<number> {
+    const { db, notifications } = this.options;
+    return db.transaction(async (tx) => {
+      const stale = await incidents.claimStaleEvents(tx, OUTBOX_RELAY_AGE_MS, OUTBOX_RELAY_BATCH);
+      if (stale.length === 0) return 0;
+      await notifications.addMany(stale.map(toNotificationEvent));
+      await incidents.markEventsPublished(
+        tx,
+        stale.map((event) => event.id),
+      );
+      return stale.length;
+    });
   }
 
   /** Keeps tomorrow's partitions present and drops expired raw data (§7.3). */

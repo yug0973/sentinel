@@ -151,6 +151,8 @@ export async function resumeMonitor(
       currentStatus: "UP",
       consecutiveFailures: 0,
       consecutiveSuccesses: 0,
+      consecutiveSlow: 0,
+      consecutiveHealthy: 0,
       nextRunAt: firstRunAt(current.jitterOffsetMs, current.intervalSeconds, now),
     })
     .where(eq(monitors.id, id))

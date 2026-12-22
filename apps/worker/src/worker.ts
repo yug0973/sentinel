@@ -9,8 +9,11 @@ import type { Db } from "@sentinel/db";
 import type { Logger, SentinelMetrics } from "@sentinel/observability";
 import type { ProbeEnvironment } from "@sentinel/probe";
 import {
+  NOTIFICATIONS,
   PROBE_JOBS,
   StreamConsumer,
+  StreamProducer,
+  notificationEventSchema,
   probeJobSchema,
   startConsumerLoop,
   type ConsumerLoop,
@@ -37,6 +40,8 @@ export interface WorkerOptions {
   readonly blockMs?: number;
   /** Overridable for tests; production uses the spec's stream names. */
   readonly names?: StreamNames;
+  /** Overridable for tests; production publishes to `notifications`. */
+  readonly notificationStream?: string;
 }
 
 export class Worker {
@@ -75,6 +80,11 @@ export class Worker {
         environment: this.options.environment,
         metrics: this.options.metrics,
         logger,
+        notifications: new StreamProducer(
+          this.options.redis,
+          this.options.notificationStream ?? NOTIFICATIONS.stream,
+          notificationEventSchema,
+        ),
         signal: this.shutdown.signal,
       }),
       onHandlerError: (error, id) => {

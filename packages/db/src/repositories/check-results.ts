@@ -1,8 +1,22 @@
-import { err, ok, type Result } from "@sentinel/core";
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import {
+  err,
+  evaluate,
+  isSlow,
+  ok,
+  type CheckObservation,
+  type CheckOutcome,
+  type MonitorState,
+  type MonitorThresholds,
+  type Result,
+  type Transition,
+} from "@sentinel/core";
+import { and, desc, eq, gt, lt, lte, sql } from "drizzle-orm";
 import type { Db, Executor } from "../client.js";
-import { checkResults, monitors } from "../schema/index.js";
+import { checkResults, maintenanceWindows, monitors } from "../schema/index.js";
 import { isForeignKeyViolation } from "./errors.js";
+import * as incidents from "./incidents.js";
+import type { Incident, IncidentEvent } from "./incidents.js";
+import type { Monitor } from "./monitors.js";
 
 export type CheckResult = typeof checkResults.$inferSelect;
 export type NewCheckResult = Omit<typeof checkResults.$inferInsert, "id">;
@@ -36,32 +50,164 @@ export interface RecordResultError {
   readonly kind: "monitor_not_found";
 }
 
+export interface RecordedCheck {
+  /** False when this (monitor, scheduled_for, region) was already recorded. */
+  readonly inserted: boolean;
+  /** The stored outcome: a success slower than degraded_latency_ms is "degraded". */
+  readonly outcome: CheckOutcome;
+  /** False for duplicates and for late results older than the last evaluated run. */
+  readonly evaluated: boolean;
+  readonly transition: Transition | null;
+  /** The incident the state machine opened, escalated or resolved, if any. */
+  readonly incident: Incident | null;
+  /** Outbox rows written by this transaction, to publish after commit. */
+  readonly events: IncidentEvent[];
+}
+
+function thresholdsOf(monitor: Monitor): MonitorThresholds {
+  return {
+    failureThreshold: monitor.failureThreshold,
+    recoveryThreshold: monitor.recoveryThreshold,
+    degradedLatencyMs: monitor.degradedLatencyMs,
+  };
+}
+
+function stateOf(monitor: Monitor): MonitorState {
+  return {
+    status: monitor.currentStatus,
+    consecutiveFailures: monitor.consecutiveFailures,
+    consecutiveSuccesses: monitor.consecutiveSuccesses,
+    consecutiveSlow: monitor.consecutiveSlow,
+    consecutiveHealthy: monitor.consecutiveHealthy,
+    flappingUntil: monitor.flappingUntil,
+    recentFlips: monitor.recentFlips,
+  };
+}
+
+function observationOf(result: NewCheckResult, inMaintenance: boolean): CheckObservation {
+  return result.outcome === "failure"
+    ? {
+        kind: "failure",
+        errorClass: result.errorClass ?? "unknown",
+        message: result.errorMessage ?? "check failed",
+        at: result.executedAt,
+        inMaintenance,
+      }
+    : {
+        kind: "success",
+        latencyMs: result.latencyMs ?? null,
+        at: result.executedAt,
+        inMaintenance,
+      };
+}
+
+async function inMaintenanceWindow(db: Executor, monitorId: string, at: Date): Promise<boolean> {
+  const [row] = await db
+    .select({ id: maintenanceWindows.id })
+    .from(maintenanceWindows)
+    .where(
+      and(
+        eq(maintenanceWindows.monitorId, monitorId),
+        lte(maintenanceWindows.startsAt, at),
+        gt(maintenanceWindows.endsAt, at),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
- * The worker's write for one probe run, in one transaction: the idempotent
- * result insert and, only when it inserted, the monitor's last_checked_at.
- * A duplicate delivery therefore changes nothing at all. (Phase 4 adds the
- * counters and state machine to this same transaction.)
+ * The worker's write for one probe run, in one transaction (§5.2):
  *
- * The caller acknowledges the queue message only after this resolves.
+ *   lock the monitor row (serialises results for one monitor across workers
+ *   and regions) → idempotent result insert → state machine → monitor
+ *   counters and status → incident open/escalate/resolve → outbox events.
+ *
+ * A duplicate delivery inserts nothing and changes nothing. A result for a
+ * run older than the last one evaluated is stored but not evaluated, so a late
+ * redelivery cannot move the state machine backwards.
+ *
+ * The caller publishes `events` after commit, then acknowledges the message.
  */
 export async function recordCheckResult(
   db: Db,
   result: NewCheckResult,
-): Promise<Result<InsertOutcome, RecordResultError>> {
+): Promise<Result<RecordedCheck, RecordResultError>> {
   try {
-    const outcome = await db.transaction(async (tx) => {
-      const inserted = await insertCheckResult(tx, result);
-      if (inserted.inserted) {
-        await tx
-          .update(monitors)
-          .set({
-            lastCheckedAt: sql`greatest(${monitors.lastCheckedAt}, ${result.executedAt}::timestamptz)`,
-          })
-          .where(eq(monitors.id, result.monitorId));
+    return await db.transaction(async (tx) => {
+      const [monitor] = await tx
+        .select()
+        .from(monitors)
+        .where(eq(monitors.id, result.monitorId))
+        .for("update");
+      if (monitor === undefined) return err({ kind: "monitor_not_found" } as const);
+
+      const thresholds = thresholdsOf(monitor);
+      const outcome: CheckOutcome =
+        result.outcome === "success" && isSlow(result.latencyMs ?? null, thresholds)
+          ? "degraded"
+          : result.outcome;
+      const { inserted } = await insertCheckResult(tx, { ...result, outcome });
+      const skipped = {
+        inserted,
+        outcome,
+        evaluated: false,
+        transition: null,
+        incident: null,
+        events: [],
+      };
+      if (!inserted) return ok(skipped);
+
+      const lastCheckedAt = sql`greatest(${monitors.lastCheckedAt}, ${result.executedAt}::timestamptz)`;
+      if (monitor.lastEvaluatedFor !== null && result.scheduledFor < monitor.lastEvaluatedFor) {
+        await tx.update(monitors).set({ lastCheckedAt }).where(eq(monitors.id, monitor.id));
+        return ok(skipped);
       }
-      return inserted;
+
+      const inMaintenance = await inMaintenanceWindow(tx, monitor.id, result.executedAt);
+      const evaluation = evaluate(
+        stateOf(monitor),
+        thresholds,
+        observationOf(result, inMaintenance),
+      );
+      const next = evaluation.state;
+      await tx
+        .update(monitors)
+        .set({
+          lastCheckedAt,
+          lastEvaluatedFor: result.scheduledFor,
+          currentStatus: next.status,
+          consecutiveFailures: next.consecutiveFailures,
+          consecutiveSuccesses: next.consecutiveSuccesses,
+          consecutiveSlow: next.consecutiveSlow,
+          consecutiveHealthy: next.consecutiveHealthy,
+          flappingUntil: next.flappingUntil,
+          recentFlips: [...next.recentFlips],
+        })
+        .where(eq(monitors.id, monitor.id));
+
+      const incident =
+        evaluation.incident === null
+          ? null
+          : await incidents.applyIncidentEffect(
+              tx,
+              monitor.id,
+              evaluation.incident,
+              result.executedAt,
+            );
+      const events =
+        incident === null
+          ? []
+          : await incidents.recordEvents(tx, incident, evaluation.notifications, result.executedAt);
+      return ok({
+        inserted,
+        outcome,
+        evaluated: true,
+        transition: evaluation.transition,
+        incident,
+        events,
+      });
     });
-    return ok(outcome);
   } catch (error) {
     if (isForeignKeyViolation(error)) return err({ kind: "monitor_not_found" });
     throw error;

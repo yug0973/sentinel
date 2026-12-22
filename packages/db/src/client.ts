@@ -16,6 +16,13 @@ export interface DatabaseOptions {
   readonly applicationName?: string;
   /** Per-statement timeout in milliseconds. Default 30s; 0 disables. */
   readonly statementTimeoutMs?: number;
+  /**
+   * Called when an idle pooled connection dies (Postgres restart, failover,
+   * pg_terminate_backend). The pool has already discarded the connection and
+   * the next query opens a new one; this is for logging. Without a listener
+   * node-postgres re-throws the error and takes the process down.
+   */
+  readonly onConnectionError?: (error: Error) => void;
 }
 
 export interface Database {
@@ -37,6 +44,10 @@ export function createDatabase(options: DatabaseOptions): Database {
     statement_timeout: options.statementTimeoutMs ?? 30_000,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+  });
+
+  pool.on("error", (error) => {
+    options.onConnectionError?.(error);
   });
 
   const db = drizzle({ client: pool, schema });

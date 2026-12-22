@@ -5,7 +5,13 @@
 import { ConfigError, loadPipelineConfig } from "@sentinel/config";
 import { createDatabase } from "@sentinel/db";
 import { createLogger, createMetrics, createOpsServer } from "@sentinel/observability";
-import { PROBE_JOBS, StreamProducer, probeJobSchema } from "@sentinel/queue";
+import {
+  NOTIFICATIONS,
+  PROBE_JOBS,
+  StreamProducer,
+  notificationEventSchema,
+  probeJobSchema,
+} from "@sentinel/queue";
 import { Redis } from "ioredis";
 import { Dispatcher } from "./dispatcher.js";
 
@@ -15,6 +21,9 @@ async function main(): Promise<void> {
   const metrics = createMetrics({ service: "dispatcher" });
 
   const database = createDatabase({
+    onConnectionError: (error) => {
+      logger.warn({ err: error }, "idle postgres connection lost; it will be replaced");
+    },
     url: config.database.url,
     applicationName: "sentinel-dispatcher",
     maxConnections: 5,
@@ -27,6 +36,7 @@ async function main(): Promise<void> {
   const dispatcher = new Dispatcher({
     db: database.db,
     producer: new StreamProducer(redis, PROBE_JOBS.stream, probeJobSchema),
+    notifications: new StreamProducer(redis, NOTIFICATIONS.stream, notificationEventSchema),
     metrics,
     logger,
     batchSize: config.dispatcher.batchSize,

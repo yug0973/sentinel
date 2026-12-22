@@ -15,3 +15,21 @@ export {
   type Result,
 } from "./result.js";
 export * from "./domain.js";
+export {
+  FLAP_SUPPRESSION_MS,
+  FLAP_TRANSITION_LIMIT,
+  FLAP_WINDOW_MS,
+  INITIAL_MONITOR_STATE,
+  evaluate,
+  isFlapping,
+  isSlow,
+  type CheckObservation,
+  type Evaluation,
+  type FailureObservation,
+  type IncidentCause,
+  type IncidentEffect,
+  type MonitorState,
+  type MonitorThresholds,
+  type SuccessObservation,
+  type Transition,
+} from "./state-machine.js";

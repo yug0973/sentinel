@@ -2,10 +2,27 @@
  * The scheduler's guarantees (§3.1, §11.4), against real Postgres and Redis.
  */
 import { randomUUID } from "node:crypto";
-import { createDatabase, firstRunAt, jitterOffsetMs, type Database } from "@sentinel/db";
-import { createFixture, createTestDatabase, type TestDatabase } from "@sentinel/db/testing";
+import {
+  checkResults,
+  createDatabase,
+  firstRunAt,
+  jitterOffsetMs,
+  type Database,
+} from "@sentinel/db";
+import {
+  createFixture,
+  createHttpMonitor,
+  createTestDatabase,
+  type TestDatabase,
+} from "@sentinel/db/testing";
 import { createLogger, createMetrics, type SentinelMetrics } from "@sentinel/observability";
-import { probeJobSchema, StreamProducer, type ProbeJob } from "@sentinel/queue";
+import {
+  notificationEventSchema,
+  probeJobSchema,
+  StreamProducer,
+  type NotificationEvent,
+  type ProbeJob,
+} from "@sentinel/queue";
 import { uniqueStreamNames } from "@sentinel/queue/testing";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
@@ -33,11 +50,21 @@ beforeEach(async () => {
 function newDispatcher(
   db: Database,
   stream: string,
-  overrides: { batchSize?: number; tickMs?: number; metrics?: SentinelMetrics } = {},
+  overrides: {
+    batchSize?: number;
+    tickMs?: number;
+    metrics?: SentinelMetrics;
+    notificationStream?: string;
+  } = {},
 ): Dispatcher {
   return new Dispatcher({
     db: db.db,
     producer: new StreamProducer(redis, stream, probeJobSchema),
+    notifications: new StreamProducer(
+      redis,
+      overrides.notificationStream ?? uniqueStreamNames("notifications").stream,
+      notificationEventSchema,
+    ),
     metrics: overrides.metrics ?? createMetrics({ service: "dispatcher", collectDefaults: false }),
     logger,
     batchSize: overrides.batchSize ?? 200,
@@ -169,6 +196,11 @@ describe("job contents", () => {
     const failing = new Dispatcher({
       db: database.db,
       producer: new StreamProducer(broken, uniqueStreamNames("rollback").stream, probeJobSchema),
+      notifications: new StreamProducer(
+        broken,
+        uniqueStreamNames("rollback-n").stream,
+        notificationEventSchema,
+      ),
       metrics: createMetrics({ service: "dispatcher", collectDefaults: false }),
       logger,
       batchSize: 200,
@@ -179,6 +211,52 @@ describe("job contents", () => {
 
     const stream = uniqueStreamNames("rollback-ok").stream;
     expect((await newDispatcher(database, stream).tick()).claimed).toBe(3);
+  });
+});
+
+describe("outbox relay", () => {
+  async function readEvents(stream: string): Promise<NotificationEvent[]> {
+    const entries = (await redis.call("xrange", stream, "-", "+")) as [string, string[]][];
+    return entries.map(([, fields]) => notificationEventSchema.parse(JSON.parse(fields[1] ?? "")));
+  }
+
+  it("republishes orphaned incident events once and leaves fresh ones to their worker", async () => {
+    const monitor = await createHttpMonitor(database, projectId);
+    const now = Date.now();
+    let opened: string[] = [];
+    for (const n of [0, 1, 2]) {
+      const recorded = await checkResults.recordCheckResult(database.db, {
+        monitorId: monitor.id,
+        scheduledFor: new Date(now - (3 - n) * 60_000),
+        executedAt: new Date(now - (3 - n) * 60_000 + 100),
+        region: "default",
+        outcome: "failure",
+        errorClass: "timeout",
+        errorMessage: "no response",
+      });
+      if (recorded.ok) opened = recorded.value.events.map((event) => String(event.id));
+    }
+    expect(opened).toHaveLength(1);
+
+    const notificationStream = uniqueStreamNames("relay").stream;
+    const dispatcher = newDispatcher(database, uniqueStreamNames("relay-jobs").stream, {
+      notificationStream,
+    });
+
+    // Fresh: the worker that wrote it is expected to publish it.
+    expect(await dispatcher.relayOutbox()).toBe(0);
+
+    // Orphaned: the worker crashed between commit and publish.
+    await database.pool.query(
+      "UPDATE incident_events SET created_at = now() - interval '1 minute'",
+    );
+    expect((await dispatcher.tick()).relayed).toBe(1);
+    expect(await dispatcher.relayOutbox()).toBe(0);
+
+    const events = await readEvents(notificationStream);
+    expect(events).toEqual([
+      expect.objectContaining({ eventId: opened[0], monitorId: monitor.id, eventType: "opened" }),
+    ]);
   });
 });
 

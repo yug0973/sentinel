@@ -141,7 +141,14 @@ export const monitors = pgTable("monitors", {
   currentStatus: monitorStatus("current_status").notNull().default("UP"),
   consecutiveFailures: integer("consecutive_failures").notNull().default(0),
   consecutiveSuccesses: integer("consecutive_successes").notNull().default(0),
+  consecutiveSlow: integer("consecutive_slow").notNull().default(0),
+  consecutiveHealthy: integer("consecutive_healthy").notNull().default(0),
+  recentFlips: tstz("recent_flips")
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   flappingUntil: tstz("flapping_until"),
+  lastEvaluatedFor: tstz("last_evaluated_for"),
   createdAt: tstz("created_at").notNull().defaultNow(),
   updatedAt: tstz("updated_at").notNull().defaultNow(),
 });
@@ -223,6 +230,21 @@ export const incidentUpdates = pgTable("incident_updates", {
     .references(() => incidents.id, { onDelete: "cascade" }),
   status: incidentUpdateStatus("status").notNull(),
   message: text("message").notNull(),
+  createdAt: tstz("created_at").notNull().defaultNow(),
+});
+
+/** Transactional outbox: notification events awaiting publication to the notifications stream. */
+export const incidentEvents = pgTable("incident_events", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  incidentId: uuid("incident_id")
+    .notNull()
+    .references(() => incidents.id, { onDelete: "cascade" }),
+  monitorId: uuid("monitor_id")
+    .notNull()
+    .references(() => monitors.id, { onDelete: "cascade" }),
+  eventType: notificationEventType("event_type").notNull(),
+  occurredAt: tstz("occurred_at").notNull(),
+  publishedAt: tstz("published_at"),
   createdAt: tstz("created_at").notNull().defaultNow(),
 });
 

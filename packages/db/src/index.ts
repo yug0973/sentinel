@@ -26,6 +26,7 @@ export * as monitors from "./repositories/monitors.js";
 export * as checkResults from "./repositories/check-results.js";
 export * as partitions from "./repositories/partitions.js";
 export * as dispatch from "./repositories/dispatch.js";
+export * as incidents from "./repositories/incidents.js";
 export type { User, NewUser, CreateUserError } from "./repositories/users.js";
 export type {
   Project,
@@ -45,7 +46,16 @@ export type {
   NewCheckResult,
   InsertOutcome,
   RecordResultError,
+  RecordedCheck,
 } from "./repositories/check-results.js";
+export type {
+  Incident,
+  IncidentEvent,
+  IncidentUpdate,
+  IncidentUpdateInput,
+  PostedUpdate,
+  PostUpdateError,
+} from "./repositories/incidents.js";
 export type { ClaimedRun } from "./repositories/dispatch.js";
 export {
   SEED_EMAIL,

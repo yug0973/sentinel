@@ -21,9 +21,13 @@ export {
   type MessageHandler,
 } from "./consumer-loop.js";
 export {
+  notificationEventSchema,
   probeJobMonitorSchema,
   probeJobSchema,
   runIdFor,
+  toNotificationEvent,
+  type NotificationEvent,
+  type OutboxEvent,
   type ProbeJob,
   type ProbeJobMonitor,
 } from "./jobs.js";

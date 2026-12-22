@@ -3,7 +3,12 @@
  * through these schemas: a message is validated before XADD and again after
  * XREADGROUP, since Redis is a trust boundary.
  */
-import { HTTP_METHODS, KEYWORD_MATCHES, MONITOR_TYPES } from "@sentinel/core";
+import {
+  HTTP_METHODS,
+  KEYWORD_MATCHES,
+  MONITOR_TYPES,
+  NOTIFICATION_EVENT_TYPES,
+} from "@sentinel/core";
 import { z } from "zod";
 
 /**
@@ -51,3 +56,40 @@ export const probeJobSchema = z
 
 export type ProbeJobMonitor = z.infer<typeof probeJobMonitorSchema>;
 export type ProbeJob = z.infer<typeof probeJobSchema>;
+
+/**
+ * One incident notification event (§6), published from the incident_events
+ * outbox after the state change commits. eventId is the outbox row id, so a
+ * relayed or redelivered event is recognisably the same event; the notifier
+ * deduplicates per (incident, event type, channel) on top of that.
+ */
+export const notificationEventSchema = z.strictObject({
+  eventId: z
+    .string()
+    .regex(/^[1-9][0-9]*$/, { error: "eventId must be a positive integer string" }),
+  incidentId: z.uuid(),
+  monitorId: z.uuid(),
+  eventType: z.enum(NOTIFICATION_EVENT_TYPES),
+  occurredAt: z.iso.datetime({ offset: true }),
+});
+
+export type NotificationEvent = z.infer<typeof notificationEventSchema>;
+
+/** The outbox row fields a notification event is built from. */
+export interface OutboxEvent {
+  readonly id: number;
+  readonly incidentId: string;
+  readonly monitorId: string;
+  readonly eventType: NotificationEvent["eventType"];
+  readonly occurredAt: Date;
+}
+
+export function toNotificationEvent(event: OutboxEvent): NotificationEvent {
+  return {
+    eventId: String(event.id),
+    incidentId: event.incidentId,
+    monitorId: event.monitorId,
+    eventType: event.eventType,
+    occurredAt: event.occurredAt.toISOString(),
+  };
+}
