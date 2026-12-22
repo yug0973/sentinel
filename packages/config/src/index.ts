@@ -1,9 +1,10 @@
+import type { z } from "zod";
 import { ConfigError, type ConfigIssue } from "./errors.js";
-import { envSchema, type Config } from "./schema.js";
+import { databaseEnvSchema, envSchema, type Config, type DatabaseConfig } from "./schema.js";
 
 export { ConfigError, type ConfigIssue } from "./errors.js";
-export { LOG_LEVELS, NODE_ENVS, envSchema } from "./schema.js";
-export type { Config, LogLevel, NodeEnv, RawEnv } from "./schema.js";
+export { LOG_LEVELS, NODE_ENVS, databaseEnvSchema, envSchema } from "./schema.js";
+export type { Config, DatabaseConfig, LogLevel, NodeEnv, RawEnv } from "./schema.js";
 
 type EnvSource = Readonly<Record<string, string | undefined>>;
 
@@ -33,14 +34,8 @@ function normalise(source: EnvSource): Record<string, string> {
   return out;
 }
 
-/**
- * Validates an environment and returns a deeply frozen config.
- * Pure: takes the environment as an argument so it can be tested in isolation.
- *
- * @throws {ConfigError} listing every invalid or missing variable at once.
- */
-export function parseConfig(source: EnvSource): Readonly<Config> {
-  const result = envSchema.safeParse(normalise(source));
+function parseWith<S extends z.ZodType>(schema: S, source: EnvSource): Readonly<z.output<S>> {
+  const result = schema.safeParse(normalise(source));
   if (!result.success) {
     const issues: ConfigIssue[] = result.error.issues.map((issue) => ({
       variable: issue.path.map(String).join(".") || "(root)",
@@ -51,7 +46,27 @@ export function parseConfig(source: EnvSource): Readonly<Config> {
   return deepFreeze(result.data);
 }
 
+/**
+ * Validates an environment and returns a deeply frozen config.
+ * Pure: takes the environment as an argument so it can be tested in isolation.
+ *
+ * @throws {ConfigError} listing every invalid or missing variable at once.
+ */
+export function parseConfig(source: EnvSource): Readonly<Config> {
+  return parseWith(envSchema, source);
+}
+
+/**
+ * Validates only what database tooling needs (migrations, seed).
+ *
+ * @throws {ConfigError} listing every invalid or missing variable at once.
+ */
+export function parseDatabaseConfig(source: EnvSource): Readonly<DatabaseConfig> {
+  return parseWith(databaseEnvSchema, source);
+}
+
 let cached: Readonly<Config> | undefined;
+let cachedDatabase: Readonly<DatabaseConfig> | undefined;
 
 /**
  * Parses `process.env` once per process and memoises the result.
@@ -61,4 +76,10 @@ let cached: Readonly<Config> | undefined;
 export function loadConfig(): Readonly<Config> {
   cached ??= parseConfig(process.env);
   return cached;
+}
+
+/** As `loadConfig`, for migration and seed scripts. */
+export function loadDatabaseConfig(): Readonly<DatabaseConfig> {
+  cachedDatabase ??= parseDatabaseConfig(process.env);
+  return cachedDatabase;
 }
