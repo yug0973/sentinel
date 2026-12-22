@@ -213,6 +213,63 @@ describe("dailyHistory", () => {
     expect(history.get(web.id)?.every((day) => day.total === 0)).toBe(true);
   });
 
+  it("sums hourly rollups for days the daily rollup has not reached, and prefers daily rows", async () => {
+    const hour = (day: Date, h: number) => new Date(day.getTime() + h * HOUR_MS);
+    const hourly = (
+      monitorId: string,
+      bucket: Date,
+      region: string,
+      total: number,
+      failures: number,
+    ) => ({
+      monitorId,
+      bucket,
+      region,
+      total,
+      successCount: total - failures,
+      degradedCount: 0,
+      failureCount: failures,
+    });
+    await database.db.insert(checkResultsHourly).values([
+      // Today so far: no daily row yet, so these two regions and hours add up.
+      hourly(web.id, hour(TODAY, 0), "eu", 60, 1),
+      hourly(web.id, hour(TODAY, 0), "us", 60, 0),
+      hourly(web.id, hour(TODAY, 11), "eu", 60, 2),
+      // Yesterday: the daily row exists and wins over these hours.
+      hourly(web.id, hour(daysAgo(1), 5), "eu", 60, 60),
+      // Older than the window.
+      hourly(web.id, hour(daysAgo(90), 5), "eu", 60, 0),
+    ]);
+    await database.db.insert(checkResultsDaily).values({
+      monitorId: web.id,
+      bucket: daysAgo(1),
+      region: "eu",
+      total: 1440,
+      successCount: 1440,
+      degradedCount: 0,
+      failureCount: 0,
+    });
+
+    const days =
+      (await publicStatus.dailyHistory(database.db, [web.id], 90, NOW)).get(web.id) ?? [];
+
+    expect(days[89]).toEqual({
+      day: TODAY,
+      total: 180,
+      successCount: 177,
+      degradedCount: 0,
+      failureCount: 3,
+    });
+    expect(days[88]).toEqual({
+      day: daysAgo(1),
+      total: 1440,
+      successCount: 1440,
+      degradedCount: 0,
+      failureCount: 0,
+    });
+    expect(days.slice(0, 88).every((day) => day.total === 0)).toBe(true);
+  });
+
   it("returns nothing for no monitors", async () => {
     expect((await publicStatus.dailyHistory(database.db, [], 90, NOW)).size).toBe(0);
   });
