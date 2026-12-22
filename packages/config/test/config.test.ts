@@ -50,7 +50,7 @@ describe("parseConfig", () => {
       isProduction: false,
       logLevel: "info",
       port: 3000,
-      database: { url: "postgres://sentinel:sentinel@localhost:5432/sentinel" },
+      database: { url: "postgres://sentinel:sentinel@localhost:5432/sentinel", poolSize: null },
       redis: { url: "redis://localhost:6379" },
       session: { secret: SESSION_SECRET },
       http: { trustProxyHops: 0 },
@@ -275,7 +275,7 @@ describe("parsePipelineConfig", () => {
       isProduction: false,
       logLevel: "info",
       port: 3000,
-      database: { url: pipelineEnv.DATABASE_URL },
+      database: { url: pipelineEnv.DATABASE_URL, poolSize: null },
       redis: { url: pipelineEnv.REDIS_URL },
       probe: { allowCidrs: [] },
       dispatcher: { batchSize: 200, tickMs: 1_000 },
@@ -284,6 +284,15 @@ describe("parsePipelineConfig", () => {
     });
     expect(config).not.toHaveProperty("session");
     expect(config).not.toHaveProperty("encryption");
+  });
+
+  it("caps the Postgres pool when DATABASE_POOL_SIZE is set", () => {
+    expect(parsePipelineConfig({ ...pipelineEnv, DATABASE_POOL_SIZE: "3" }).database.poolSize).toBe(
+      3,
+    );
+    expect(() => parsePipelineConfig({ ...pipelineEnv, DATABASE_POOL_SIZE: "0" })).toThrow(
+      /DATABASE_POOL_SIZE/,
+    );
   });
 
   it("splits PROBE_ALLOW_CIDRS outside production", () => {

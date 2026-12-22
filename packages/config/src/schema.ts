@@ -65,6 +65,12 @@ function requireEmailPair(
   });
 }
 
+/**
+ * Postgres connections each process may hold. Hosted poolers in session
+ * mode cap the total across every process (Supabase Free: about 15), so
+ * production sets this low; unset, each process keeps its own default.
+ */
+const databasePoolSize = intInRange(1, 100).optional();
 const redisUrl = z.url({ protocol: /^rediss?$/, error: "must be a redis:// or rediss:// URL" });
 const port = intInRange(1, 65_535).default(3000);
 const pipelineFields = {
@@ -103,6 +109,7 @@ export const envSchema = z
     PORT: port,
 
     DATABASE_URL: databaseUrl,
+    DATABASE_POOL_SIZE: databasePoolSize,
     REDIS_URL: redisUrl,
 
     SESSION_SECRET: z.string().min(MIN_SESSION_SECRET_LENGTH, {
@@ -161,7 +168,7 @@ export const envSchema = z
     isProduction: env.NODE_ENV === "production",
     logLevel: env.LOG_LEVEL,
     port: env.PORT,
-    database: { url: env.DATABASE_URL },
+    database: { url: env.DATABASE_URL, poolSize: env.DATABASE_POOL_SIZE ?? null },
     redis: { url: env.REDIS_URL },
     session: { secret: env.SESSION_SECRET },
     http: { trustProxyHops: env.TRUST_PROXY_HOPS },
@@ -219,6 +226,7 @@ export const pipelineEnvSchema = z
     LOG_LEVEL: logLevel,
     PORT: port,
     DATABASE_URL: databaseUrl,
+    DATABASE_POOL_SIZE: databasePoolSize,
     REDIS_URL: redisUrl,
     PROBE_ALLOW_CIDRS: probeAllowCidrs,
     ...pipelineFields,
@@ -237,7 +245,7 @@ export const pipelineEnvSchema = z
     isProduction: env.NODE_ENV === "production",
     logLevel: env.LOG_LEVEL,
     port: env.PORT,
-    database: { url: env.DATABASE_URL },
+    database: { url: env.DATABASE_URL, poolSize: env.DATABASE_POOL_SIZE ?? null },
     redis: { url: env.REDIS_URL },
     probe: { allowCidrs: env.PROBE_ALLOW_CIDRS },
     dispatcher: { batchSize: env.DISPATCH_BATCH_SIZE, tickMs: env.DISPATCH_TICK_MS },
@@ -262,6 +270,7 @@ export const notifierEnvSchema = z
     LOG_LEVEL: logLevel,
     PORT: port,
     DATABASE_URL: databaseUrl,
+    DATABASE_POOL_SIZE: databasePoolSize,
     REDIS_URL: redisUrl,
     ENCRYPTION_KEY: encryptionKey,
     PUBLIC_BASE_URL: baseUrl,
@@ -295,7 +304,7 @@ export const notifierEnvSchema = z
     isProduction: env.NODE_ENV === "production",
     logLevel: env.LOG_LEVEL,
     port: env.PORT,
-    database: { url: env.DATABASE_URL },
+    database: { url: env.DATABASE_URL, poolSize: env.DATABASE_POOL_SIZE ?? null },
     redis: { url: env.REDIS_URL },
     encryption: { key: env.ENCRYPTION_KEY },
     urls: { public: env.PUBLIC_BASE_URL },
