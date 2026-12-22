@@ -28,6 +28,16 @@ const databaseUrl = z.url({
   error: "must be a postgres:// or postgresql:// URL",
 });
 
+const redisUrl = z.url({ protocol: /^rediss?$/, error: "must be a redis:// or rediss:// URL" });
+const port = intInRange(1, 65_535).default(3000);
+const pipelineFields = {
+  DISPATCH_BATCH_SIZE: intInRange(1, 5_000).default(200),
+  DISPATCH_TICK_MS: intInRange(100, 60_000).default(1_000),
+  WORKER_CONCURRENCY: intInRange(1, 5_000).default(50),
+  VISIBILITY_TIMEOUT_MS: intInRange(5_000, 3_600_000).default(90_000),
+  MAX_DELIVERY_ATTEMPTS: intInRange(1, 100).default(5),
+};
+
 /**
  * The raw shape of `process.env`, exactly as the spec (§11.1) names it.
  * Every value arrives as a string; coercion and defaults happen here.
@@ -36,10 +46,10 @@ export const envSchema = z
   .object({
     NODE_ENV: nodeEnv,
     LOG_LEVEL: logLevel,
-    PORT: intInRange(1, 65_535).default(3000),
+    PORT: port,
 
     DATABASE_URL: databaseUrl,
-    REDIS_URL: z.url({ protocol: /^rediss?$/, error: "must be a redis:// or rediss:// URL" }),
+    REDIS_URL: redisUrl,
 
     SESSION_SECRET: z.string().min(MIN_SESSION_SECRET_LENGTH, {
       error: `must be at least ${MIN_SESSION_SECRET_LENGTH} characters`,
@@ -62,11 +72,7 @@ export const envSchema = z
       })
       .optional(),
 
-    DISPATCH_BATCH_SIZE: intInRange(1, 5_000).default(200),
-    DISPATCH_TICK_MS: intInRange(100, 60_000).default(1_000),
-    WORKER_CONCURRENCY: intInRange(1, 5_000).default(50),
-    VISIBILITY_TIMEOUT_MS: intInRange(5_000, 3_600_000).default(90_000),
-    MAX_DELIVERY_ATTEMPTS: intInRange(1, 100).default(5),
+    ...pipelineFields,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;
@@ -146,3 +152,62 @@ export const databaseEnvSchema = z
   }));
 
 export type DatabaseConfig = z.output<typeof databaseEnvSchema>;
+
+/**
+ * CIDRs the probe engine may reach despite the SSRF guard. Exists only so
+ * local development and end-to-end tests can probe the docker-compose target
+ * on a private network; refused outright in production.
+ */
+const probeAllowCidrs = z
+  .string()
+  .optional()
+  .transform((value) =>
+    value === undefined
+      ? []
+      : value
+          .split(",")
+          .map((cidr) => cidr.trim())
+          .filter((cidr) => cidr !== ""),
+  );
+
+/**
+ * What the dispatcher and worker need: the database, Redis and the queue
+ * tuning knobs. Session, encryption and email secrets are deliberately absent,
+ * so these processes never hold them.
+ */
+export const pipelineEnvSchema = z
+  .object({
+    NODE_ENV: nodeEnv,
+    LOG_LEVEL: logLevel,
+    PORT: port,
+    DATABASE_URL: databaseUrl,
+    REDIS_URL: redisUrl,
+    PROBE_ALLOW_CIDRS: probeAllowCidrs,
+    ...pipelineFields,
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === "production" && env.PROBE_ALLOW_CIDRS.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PROBE_ALLOW_CIDRS"],
+        message: "must be unset when NODE_ENV=production (it bypasses SSRF protection)",
+      });
+    }
+  })
+  .transform((env) => ({
+    env: env.NODE_ENV,
+    isProduction: env.NODE_ENV === "production",
+    logLevel: env.LOG_LEVEL,
+    port: env.PORT,
+    database: { url: env.DATABASE_URL },
+    redis: { url: env.REDIS_URL },
+    probe: { allowCidrs: env.PROBE_ALLOW_CIDRS },
+    dispatcher: { batchSize: env.DISPATCH_BATCH_SIZE, tickMs: env.DISPATCH_TICK_MS },
+    worker: { concurrency: env.WORKER_CONCURRENCY },
+    queue: {
+      visibilityTimeoutMs: env.VISIBILITY_TIMEOUT_MS,
+      maxDeliveryAttempts: env.MAX_DELIVERY_ATTEMPTS,
+    },
+  }));
+
+export type PipelineConfig = z.output<typeof pipelineEnvSchema>;

@@ -22,3 +22,17 @@ export function isUniqueViolation(error: unknown, constraint?: string): boolean 
   }
   return false;
 }
+
+/** Postgres SQLSTATE for foreign_key_violation. */
+const FOREIGN_KEY_VIOLATION = "23503";
+
+/** True when `error` (or an error it wraps) is a foreign-key violation. */
+export function isForeignKeyViolation(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
+    const shape = current as PgErrorShape;
+    if (shape.code === FOREIGN_KEY_VIOLATION) return true;
+    current = shape.cause;
+  }
+  return false;
+}

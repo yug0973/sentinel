@@ -3,7 +3,7 @@ import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { MigrationError, migrate, readMigrations, type MigrationFile } from "../../src/migrate.js";
 import * as schema from "../../src/schema/index.js";
-import { createEmptyDatabase, createTestDatabase, type TestDatabase } from "./helpers.js";
+import { createEmptyDatabase, createTestDatabase, type TestDatabase } from "../support/helpers.js";
 
 const cleanup: TestDatabase[] = [];
 afterEach(async () => {

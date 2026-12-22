@@ -1,0 +1,35 @@
+{
+  "name": "@sentinel/dispatcher",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Claims due monitors with FOR UPDATE SKIP LOCKED and enqueues probe jobs (§3).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@sentinel/source": "./src/dispatcher.ts",
+      "types": "./dist/dispatcher.d.ts",
+      "default": "./dist/dispatcher.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx --conditions=@sentinel/source src/main.ts",
+    "start": "node dist/main.js",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@sentinel/config": "workspace:*",
+    "@sentinel/core": "workspace:*",
+    "@sentinel/db": "workspace:*",
+    "@sentinel/observability": "workspace:*",
+    "@sentinel/queue": "workspace:*",
+    "ioredis": "^6.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

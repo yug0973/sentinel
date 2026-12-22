@@ -34,7 +34,7 @@ import {
   createHttpMonitor,
   createTestDatabase,
   type TestDatabase,
-} from "./helpers.js";
+} from "../support/helpers.js";
 
 let database: TestDatabase;
 beforeAll(async () => {

@@ -1,10 +1,30 @@
 import type { z } from "zod";
 import { ConfigError, type ConfigIssue } from "./errors.js";
-import { databaseEnvSchema, envSchema, type Config, type DatabaseConfig } from "./schema.js";
+import {
+  databaseEnvSchema,
+  envSchema,
+  pipelineEnvSchema,
+  type Config,
+  type DatabaseConfig,
+  type PipelineConfig,
+} from "./schema.js";
 
 export { ConfigError, type ConfigIssue } from "./errors.js";
-export { LOG_LEVELS, NODE_ENVS, databaseEnvSchema, envSchema } from "./schema.js";
-export type { Config, DatabaseConfig, LogLevel, NodeEnv, RawEnv } from "./schema.js";
+export {
+  LOG_LEVELS,
+  NODE_ENVS,
+  databaseEnvSchema,
+  envSchema,
+  pipelineEnvSchema,
+} from "./schema.js";
+export type {
+  Config,
+  DatabaseConfig,
+  LogLevel,
+  NodeEnv,
+  PipelineConfig,
+  RawEnv,
+} from "./schema.js";
 
 type EnvSource = Readonly<Record<string, string | undefined>>;
 
@@ -65,7 +85,18 @@ export function parseDatabaseConfig(source: EnvSource): Readonly<DatabaseConfig>
   return parseWith(databaseEnvSchema, source);
 }
 
+/**
+ * Validates what the dispatcher and worker need: no session, encryption or
+ * email secrets.
+ *
+ * @throws {ConfigError} listing every invalid or missing variable at once.
+ */
+export function parsePipelineConfig(source: EnvSource): Readonly<PipelineConfig> {
+  return parseWith(pipelineEnvSchema, source);
+}
+
 let cached: Readonly<Config> | undefined;
+let cachedPipeline: Readonly<PipelineConfig> | undefined;
 let cachedDatabase: Readonly<DatabaseConfig> | undefined;
 
 /**
@@ -82,4 +113,10 @@ export function loadConfig(): Readonly<Config> {
 export function loadDatabaseConfig(): Readonly<DatabaseConfig> {
   cachedDatabase ??= parseDatabaseConfig(process.env);
   return cachedDatabase;
+}
+
+/** As `loadConfig`, for the dispatcher and worker. */
+export function loadPipelineConfig(): Readonly<PipelineConfig> {
+  cachedPipeline ??= parsePipelineConfig(process.env);
+  return cachedPipeline;
 }

@@ -8,12 +8,17 @@ import type { ServiceName } from "./logger.js";
 export const DISPATCH_LAG_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 1.5, 2, 3, 5, 10, 30, 60] as const;
 
 /** Probe timeouts are capped at 30s (§4.2), so the top bucket sits just above that. */
+/** Runs per tick; the top bucket covers the maximum DISPATCH_BATCH_SIZE. */
+export const DISPATCH_BATCH_BUCKETS = [0, 1, 5, 10, 25, 50, 100, 200, 500, 1000, 5000] as const;
+
 export const PROBE_DURATION_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 31] as const;
 
 export interface SentinelMetrics {
   readonly registry: Registry;
   /** `now() - scheduled_for` at dispatch, in seconds. */
   readonly dispatchLag: Histogram;
+  /** Runs claimed per tick (§3.6); a full batch means a backlog is draining. */
+  readonly dispatchBatchSize: Histogram;
   /** Messages in a stream, via XLEN. */
   readonly queueDepth: Gauge<"stream">;
   /** Delivered-but-unacknowledged messages per consumer group, via XPENDING. */
@@ -55,6 +60,12 @@ export function createMetrics(options: MetricsOptions): SentinelMetrics {
       name: "sentinel_dispatch_lag_seconds",
       help: "Seconds between a run's scheduled_for time and the moment it was dispatched.",
       buckets: [...DISPATCH_LAG_BUCKETS],
+      registers,
+    }),
+    dispatchBatchSize: new Histogram({
+      name: "sentinel_dispatch_batch_size",
+      help: "Runs claimed by one dispatcher tick.",
+      buckets: [...DISPATCH_BATCH_BUCKETS],
       registers,
     }),
     queueDepth: new Gauge({

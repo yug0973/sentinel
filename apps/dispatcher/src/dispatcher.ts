@@ -1,0 +1,169 @@
+/**
+ * The dispatcher tick loop (§3.6).
+ *
+ *   every tickMs:
+ *     resume expired pauses
+ *     BEGIN
+ *       claimed = claim up to batchSize due runs (FOR UPDATE SKIP LOCKED)
+ *       XADD one probe job per run and region
+ *     COMMIT
+ *     record dispatch lag and batch size
+ *     full batch → go again at once (a backlog is draining)
+ *
+ * Enqueue happens inside the claim transaction. If XADD fails the claim rolls
+ * back and the run is retried next tick; if COMMIT fails after XADD, the next
+ * claim re-emits the same deterministic runId and the idempotent result write
+ * absorbs it. The reverse order (commit, then XADD) could lose a run on a
+ * crash between the two, which no later step would notice.
+ *
+ * Safe at N ≥ 1 instances with no coordination beyond SKIP LOCKED.
+ */
+import { dispatch, partitions, type ClaimedRun, type Db } from "@sentinel/db";
+import type { Logger, SentinelMetrics } from "@sentinel/observability";
+import { runIdFor, type ProbeJob, type StreamProducer } from "@sentinel/queue";
+
+export interface DispatcherOptions {
+  readonly db: Db;
+  readonly producer: StreamProducer<ProbeJob>;
+  readonly metrics: SentinelMetrics;
+  readonly logger: Logger;
+  readonly batchSize: number;
+  readonly tickMs: number;
+  /** How often check_results partitions are created ahead and dropped behind. */
+  readonly partitionMaintenanceMs?: number;
+}
+
+export interface TickReport {
+  /** Runs claimed from the database. */
+  readonly claimed: number;
+  /** Jobs enqueued (one per run and region). */
+  readonly enqueued: number;
+  /** Runs whose backlog was abandoned by the catch-up clamp. */
+  readonly clamped: number;
+  /** Monitors whose pause ended this tick. */
+  readonly resumed: number;
+}
+
+export function jobsFor(run: ClaimedRun): ProbeJob[] {
+  return run.regions.map((region) => ({
+    runId: runIdFor(run.monitorId, run.scheduledFor),
+    monitorId: run.monitorId,
+    scheduledFor: run.scheduledFor.toISOString(),
+    region,
+    dispatchedAt: run.claimedAt.toISOString(),
+    monitor: run.monitor,
+  }));
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+export class Dispatcher {
+  private readonly options: DispatcherOptions;
+  private readonly partitionMaintenanceMs: number;
+  private controller: AbortController | null = null;
+  private loop: Promise<void> | null = null;
+  private lastMaintenance = Number.NEGATIVE_INFINITY;
+
+  constructor(options: DispatcherOptions) {
+    if (!Number.isInteger(options.batchSize) || options.batchSize < 1) {
+      throw new RangeError("batchSize must be a positive integer");
+    }
+    this.options = options;
+    this.partitionMaintenanceMs = options.partitionMaintenanceMs ?? 3_600_000;
+  }
+
+  /** One tick: resume pauses, claim and enqueue one batch, record metrics. */
+  async tick(): Promise<TickReport> {
+    const { db, producer, metrics, batchSize } = this.options;
+    const resumed = await dispatch.resumeExpiredPauses(db);
+
+    const runs = await db.transaction(async (tx) => {
+      const claimed = await dispatch.claimDueRuns(tx, batchSize);
+      if (claimed.length > 0) await producer.addMany(claimed.flatMap(jobsFor));
+      return claimed;
+    });
+
+    for (const run of runs) {
+      metrics.dispatchLag.observe((run.claimedAt.getTime() - run.dueAt.getTime()) / 1000);
+    }
+    metrics.dispatchBatchSize.observe(runs.length);
+
+    const report: TickReport = {
+      claimed: runs.length,
+      enqueued: runs.reduce((sum, run) => sum + run.regions.length, 0),
+      clamped: runs.filter((run) => run.clamped).length,
+      resumed: resumed.length,
+    };
+    if (report.clamped > 0) {
+      this.options.logger.warn(
+        { clamped: report.clamped },
+        "catch-up clamp abandoned stale backlog; monitors resume from now",
+      );
+    }
+    if (report.resumed > 0) {
+      this.options.logger.info({ monitorIds: resumed }, "resumed monitors whose pause expired");
+    }
+    return report;
+  }
+
+  /** Keeps tomorrow's partitions present and drops expired raw data (§7.3). */
+  async maintainPartitions(now: Date = new Date()): Promise<void> {
+    const report = await partitions.maintainCheckResultPartitions(this.options.db, now);
+    this.lastMaintenance = now.getTime();
+    if (report.created.length > 0 || report.dropped.length > 0) {
+      this.options.logger.info(report, "check_results partitions maintained");
+    }
+  }
+
+  /** Starts the loop. Resolves once the first partition maintenance has run. */
+  async start(): Promise<void> {
+    if (this.loop !== null) throw new Error("dispatcher already started");
+    await this.maintainPartitions();
+    const controller = new AbortController();
+    this.controller = controller;
+    this.loop = this.run(controller.signal);
+  }
+
+  /** Stops after the current tick; a tick's transaction always completes or rolls back. */
+  async stop(): Promise<void> {
+    this.controller?.abort();
+    await this.loop;
+    this.loop = null;
+    this.controller = null;
+  }
+
+  private async run(signal: AbortSignal): Promise<void> {
+    const { logger, tickMs, batchSize } = this.options;
+    const stopped = (): boolean => signal.aborted;
+    while (!stopped()) {
+      const started = Date.now();
+      let drainAgain = false;
+      try {
+        if (started - this.lastMaintenance >= this.partitionMaintenanceMs) {
+          await this.maintainPartitions(new Date(started));
+        }
+        const report = await this.tick();
+        drainAgain = report.claimed === batchSize;
+        if (report.claimed > 0) logger.debug(report, "dispatched");
+      } catch (error) {
+        logger.error({ err: error }, "dispatch tick failed; retrying next tick");
+      }
+      if (drainAgain) continue;
+      await sleep(Math.max(0, tickMs - (Date.now() - started)), signal);
+    }
+  }
+}

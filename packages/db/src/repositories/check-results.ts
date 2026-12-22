@@ -1,6 +1,8 @@
-import { and, desc, eq, lt } from "drizzle-orm";
-import type { Executor } from "../client.js";
-import { checkResults } from "../schema/index.js";
+import { err, ok, type Result } from "@sentinel/core";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
+import type { Db, Executor } from "../client.js";
+import { checkResults, monitors } from "../schema/index.js";
+import { isForeignKeyViolation } from "./errors.js";
 
 export type CheckResult = typeof checkResults.$inferSelect;
 export type NewCheckResult = Omit<typeof checkResults.$inferInsert, "id">;
@@ -27,6 +29,43 @@ export async function insertCheckResult(
     })
     .returning({ id: checkResults.id });
   return { inserted: rows.length === 1 };
+}
+
+export interface RecordResultError {
+  /** The monitor was deleted after the run was dispatched. */
+  readonly kind: "monitor_not_found";
+}
+
+/**
+ * The worker's write for one probe run, in one transaction: the idempotent
+ * result insert and, only when it inserted, the monitor's last_checked_at.
+ * A duplicate delivery therefore changes nothing at all. (Phase 4 adds the
+ * counters and state machine to this same transaction.)
+ *
+ * The caller acknowledges the queue message only after this resolves.
+ */
+export async function recordCheckResult(
+  db: Db,
+  result: NewCheckResult,
+): Promise<Result<InsertOutcome, RecordResultError>> {
+  try {
+    const outcome = await db.transaction(async (tx) => {
+      const inserted = await insertCheckResult(tx, result);
+      if (inserted.inserted) {
+        await tx
+          .update(monitors)
+          .set({
+            lastCheckedAt: sql`greatest(${monitors.lastCheckedAt}, ${result.executedAt}::timestamptz)`,
+          })
+          .where(eq(monitors.id, result.monitorId));
+      }
+      return inserted;
+    });
+    return ok(outcome);
+  } catch (error) {
+    if (isForeignKeyViolation(error)) return err({ kind: "monitor_not_found" });
+    throw error;
+  }
 }
 
 export interface RecentResultsQuery {

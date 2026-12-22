@@ -10,6 +10,7 @@ export {
   type ServiceName,
 } from "./logger.js";
 export {
+  DISPATCH_BATCH_BUCKETS,
   DISPATCH_LAG_BUCKETS,
   PROBE_DURATION_BUCKETS,
   createMetrics,
@@ -18,3 +19,10 @@ export {
   type RenderedMetrics,
   type SentinelMetrics,
 } from "./metrics.js";
+export {
+  checkReadiness,
+  createOpsServer,
+  type OpsServer,
+  type OpsServerOptions,
+  type ReadinessCheck,
+} from "./ops-server.js";

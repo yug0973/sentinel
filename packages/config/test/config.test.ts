@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig, parseDatabaseConfig } from "../src/index.js";
+import {
+  ConfigError,
+  parseConfig,
+  parseDatabaseConfig,
+  parsePipelineConfig,
+} from "../src/index.js";
 
 const ENCRYPTION_KEY = randomBytes(32).toString("base64");
 const SESSION_SECRET = "s".repeat(48);
@@ -228,6 +233,55 @@ describe("parseDatabaseConfig", () => {
     expect(() => parseDatabaseConfig({})).toThrow(ConfigError);
     expect(() => parseDatabaseConfig({ DATABASE_URL: "redis://localhost" })).toThrow(
       /DATABASE_URL: must be a postgres/,
+    );
+  });
+});
+
+describe("parsePipelineConfig", () => {
+  const pipelineEnv = {
+    DATABASE_URL: "postgres://u:p@localhost:5432/db",
+    REDIS_URL: "redis://localhost:6379",
+  };
+
+  it("needs only the database and Redis, with spec defaults for the queue", () => {
+    const config = parsePipelineConfig(pipelineEnv);
+    expect(config).toEqual({
+      env: "development",
+      isProduction: false,
+      logLevel: "info",
+      port: 3000,
+      database: { url: pipelineEnv.DATABASE_URL },
+      redis: { url: pipelineEnv.REDIS_URL },
+      probe: { allowCidrs: [] },
+      dispatcher: { batchSize: 200, tickMs: 1_000 },
+      worker: { concurrency: 50 },
+      queue: { visibilityTimeoutMs: 90_000, maxDeliveryAttempts: 5 },
+    });
+    expect(config).not.toHaveProperty("session");
+    expect(config).not.toHaveProperty("encryption");
+  });
+
+  it("splits PROBE_ALLOW_CIDRS outside production", () => {
+    const config = parsePipelineConfig({
+      ...pipelineEnv,
+      PROBE_ALLOW_CIDRS: " 172.18.0.0/16, 127.0.0.1/32 ,",
+    });
+    expect(config.probe.allowCidrs).toEqual(["172.18.0.0/16", "127.0.0.1/32"]);
+  });
+
+  it("refuses PROBE_ALLOW_CIDRS in production", () => {
+    expect(() =>
+      parsePipelineConfig({
+        ...pipelineEnv,
+        NODE_ENV: "production",
+        PROBE_ALLOW_CIDRS: "10.0.0.0/8",
+      }),
+    ).toThrow(/PROBE_ALLOW_CIDRS: must be unset when NODE_ENV=production/);
+  });
+
+  it("validates the queue knobs", () => {
+    expect(() => parsePipelineConfig({ ...pipelineEnv, VISIBILITY_TIMEOUT_MS: "100" })).toThrow(
+      /VISIBILITY_TIMEOUT_MS: must be at least 5000/,
     );
   });
 });

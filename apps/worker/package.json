@@ -1,0 +1,38 @@
+{
+  "name": "@sentinel/worker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Consumes probe jobs, executes probes and records results idempotently (§2.1).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@sentinel/source": "./src/worker.ts",
+      "types": "./dist/worker.d.ts",
+      "default": "./dist/worker.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx --conditions=@sentinel/source src/main.ts",
+    "start": "node dist/main.js",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@sentinel/config": "workspace:*",
+    "@sentinel/core": "workspace:*",
+    "@sentinel/db": "workspace:*",
+    "@sentinel/observability": "workspace:*",
+    "@sentinel/probe": "workspace:*",
+    "@sentinel/queue": "workspace:*",
+    "ioredis": "^6.2.0"
+  },
+  "devDependencies": {
+    "@sentinel/probe-target": "workspace:*",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

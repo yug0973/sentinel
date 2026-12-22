@@ -265,3 +265,22 @@ describe("ssl probe and https", () => {
     });
   });
 });
+
+describe("aborts during connect", () => {
+  it("settles cleanly without an unhandled socket error", async () => {
+    // 10.255.255.1 is normally unroutable, so the TCP handshake is still in
+    // flight when the caller aborts. On networks that reject it outright the
+    // probe fails fast instead; either way nothing may escape the probe.
+    const controller = new AbortController();
+    const pending = executeProbe(
+      { type: "tcp", host: "10.255.255.1", port: 9, timeoutMs: 5_000 },
+      controller.signal,
+      testEnvironment({ allowCidrs: ["10.255.255.1/32"] }),
+    );
+    setTimeout(() => {
+      controller.abort();
+    }, 100);
+    const outcome = await pending;
+    expect(outcome.kind).toBe("failure");
+  });
+});
