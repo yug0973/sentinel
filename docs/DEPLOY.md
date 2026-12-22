@@ -30,6 +30,18 @@ session-level advisory lock. It looks like:
 postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
 ```
 
+Append these parameters. Without them the driver connects in plain text; with
+them it requires TLS and verifies Supabase's certificate against the root CA
+shipped in the image (`deploy/certs`):
+
+```
+?sslmode=verify-full&sslrootcert=/app/certs/supabase-root-2021.crt
+```
+
+Percent-encode any symbols in the password. Sentinel never uses Supabase's Data
+API, so turn it off under **Project Settings → Data API**: it would otherwise
+expose the public schema over HTTP.
+
 ## 3. Redis on Fly
 
 ```sh
@@ -47,7 +59,7 @@ It gets no public address. Sentinel reaches it at
 ```sh
 fly apps create sentinel-example
 fly secrets set --app sentinel-example --stage \
-  DATABASE_URL="<session pooler string from step 2>" \
+  DATABASE_URL="<session pooler string from step 2, with the TLS parameters>" \
   REDIS_URL="redis://default:<REDIS_PASSWORD>@sentinel-example-redis.internal:6379" \
   SESSION_SECRET="$(openssl rand -base64 48)" \
   ENCRYPTION_KEY="$(openssl rand -base64 32)" \

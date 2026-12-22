@@ -35,6 +35,8 @@ COPY --from=build --chown=node:node /repo/package.json /repo/pnpm-workspace.yaml
 COPY --from=build --chown=node:node /repo/node_modules ./node_modules
 COPY --from=build --chown=node:node /repo/packages ./packages
 COPY --from=build --chown=node:node /repo/apps ./apps
+# Public CA certificates for verifying hosted Postgres over TLS (docs/DEPLOY.md).
+COPY --from=build --chown=node:node /repo/deploy/certs ./certs
 USER node
 EXPOSE 3000
 CMD ["node", "apps/api/dist/main.js"]
