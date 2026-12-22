@@ -74,6 +74,34 @@ describe("StreamProducer / StreamConsumer", () => {
     expect((await late.read(10)).map((delivery) => delivery.payload)).toEqual([{ n: 1 }]);
   });
 
+  it("recovers by itself when Redis loses the stream and its group", async () => {
+    const names = uniqueStreamNames();
+    const producer = new StreamProducer(redis, names.stream, payloadSchema);
+    const steady = consumer(names, "steady");
+    await steady.ensureGroup();
+    const handled: number[] = [];
+    const loop = startConsumerLoop({
+      consumer: steady,
+      concurrency: 1,
+      errorBackoffMs: 50,
+      handler: ({ payload }) => {
+        handled.push(payload.n);
+        return Promise.resolve("ack");
+      },
+    });
+    try {
+      await producer.add({ n: 1 });
+      await expect.poll(() => handled).toEqual([1]);
+
+      // What a restart without persistence leaves behind: nothing.
+      await redis.del(names.stream);
+      await producer.add({ n: 2 });
+      await expect.poll(() => handled).toEqual([1, 2]);
+    } finally {
+      await loop.stop();
+    }
+  });
+
   it("refuses to enqueue an invalid payload", async () => {
     const names = uniqueStreamNames();
     const producer = new StreamProducer(redis, names.stream, payloadSchema);

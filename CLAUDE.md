@@ -21,13 +21,21 @@ and the conventions the codebase has settled on.
 
 ```sh
 pnpm install
+pnpm dev:setup     # once: .env with fresh secrets, Docker services, migrations, demo account
+pnpm dev           # every process, dashboard on :5173
 pnpm lint          # eslint (type-aware) + prettier --check
 pnpm typecheck     # tsc --noEmit in every package
 pnpm test          # unit tests (vitest)
-pnpm test:integration   # needs Postgres + Redis: docker compose up -d --wait
+pnpm test:integration   # starts its own Postgres and Redis; needs Docker running
 pnpm build
 docker compose up -d --wait   # postgres:5432, redis:6379, probe-target:8080
 ```
+
+## Documentation
+
+`docs/ARCHITECTURE.md` describes the system, `docs/RUNBOOK.md` what to do when it
+breaks, `docs/DECISIONS/` why it is built this way. A change to behaviour updates
+them in the same pull request; a new significant choice gets a new record.
 
 ## Conventions
 
