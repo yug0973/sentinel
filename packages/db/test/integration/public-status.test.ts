@@ -77,6 +77,19 @@ describe("finding a page", () => {
   });
 });
 
+describe("markCustomDomainVerified", () => {
+  it("records the first verification and keeps it", async () => {
+    await publicStatus.markCustomDomainVerified(database.db, page.id, NOW);
+    await publicStatus.markCustomDomainVerified(
+      database.db,
+      page.id,
+      new Date(NOW.getTime() + HOUR_MS),
+    );
+    const found = await publicStatus.findPublishedBySlug(database.db, "acme");
+    expect(found?.customDomainVerifiedAt).toEqual(NOW);
+  });
+});
+
 describe("pageMonitors", () => {
   it("lists monitors in display order with their status inputs", async () => {
     await database.pool.query(

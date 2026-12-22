@@ -274,3 +274,18 @@ export async function pageIncidents(
   }
   return found.map((incident) => ({ ...incident, updates: byIncident.get(incident.id) ?? [] }));
 }
+
+/**
+ * Marks a page's custom domain verified the first time a request reaches us
+ * through it: that request is proof its DNS points here. Later calls change nothing.
+ */
+export async function markCustomDomainVerified(
+  db: Executor,
+  pageId: string,
+  at: Date,
+): Promise<void> {
+  await db
+    .update(statusPages)
+    .set({ customDomainVerifiedAt: at })
+    .where(and(eq(statusPages.id, pageId), isNull(statusPages.customDomainVerifiedAt)));
+}
