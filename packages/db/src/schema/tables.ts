@@ -378,4 +378,6 @@ export const scheduledTasks = pgTable("scheduled_tasks", {
   lastStartedAt: tstz("last_started_at"),
   lastCompletedAt: tstz("last_completed_at"),
   lastError: text("last_error"),
+  /** How far the task has processed; it resumes from here after missed runs. */
+  watermark: tstz("watermark"),
 });
