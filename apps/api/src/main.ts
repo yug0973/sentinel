@@ -13,8 +13,8 @@ import {
   PROBE_JOBS,
   probeJobSchema,
   StreamProducer,
+  connectRedis,
 } from "@sentinel/queue";
-import { Redis } from "ioredis";
 import { buildApp } from "./app.js";
 import { RateLimiter } from "./rate-limit.js";
 import { loadWebApp } from "./web-app.js";
@@ -27,11 +27,12 @@ async function main(): Promise<void> {
   const database = createDatabase({
     url: config.database.url,
     applicationName: "sentinel-api",
+    maxConnections: config.database.poolSize ?? 10,
     onConnectionError: (error) => {
       logger.warn({ err: error }, "idle postgres connection lost; it will be replaced");
     },
   });
-  const redis = new Redis(config.redis.url, { maxRetriesPerRequest: 3 });
+  const redis = connectRedis(config.redis.url);
   redis.on("error", (error) => {
     logger.warn({ err: error }, "redis connection error");
   });
