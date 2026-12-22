@@ -58,11 +58,12 @@ function PinnedIncident({
   );
 }
 
+/** One line per monitor from `lg`; stacked below it, where the sidebar leaves too little width. */
 function MonitorRow({ entry, timeZone }: { entry: OverviewMonitor; timeZone: string }) {
   const { monitor, lastCheck } = entry;
   const buckets = entry.hours.map((hour) => ({ ...hour, start: hour.hour }));
   return (
-    <li className="grid grid-cols-1 items-center gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(9rem,1fr)_repeat(3,5.5rem)]">
+    <li className="grid grid-cols-1 items-center gap-x-6 gap-y-2 px-4 py-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(9rem,1fr)_repeat(3,5.5rem)]">
       <div className="min-w-0">
         <Link to={`/monitors/${monitor.id}`} className="font-semibold hover:underline">
           {monitor.name}
@@ -80,15 +81,15 @@ function MonitorRow({ entry, timeZone }: { entry: OverviewMonitor; timeZone: str
         labelFor={(bucket) => formatTime(bucket.start, timeZone)}
       />
       <p className="num text-sm">
-        <span className="sm:sr-only">Uptime 24 h: </span>
+        <span className="lg:sr-only">Uptime 24 h: </span>
         {formatUptime(entry.uptime24h)}
       </p>
       <p className="num text-sm">
-        <span className="sm:sr-only">p95 latency: </span>
+        <span className="lg:sr-only">p95 latency: </span>
         {formatMs(entry.p95Ms24h)}
       </p>
       <p className="num text-sm text-muted">
-        <span className="sm:sr-only">Last checked: </span>
+        <span className="lg:sr-only">Last checked: </span>
         {lastCheck === null ? (
           "Not yet"
         ) : (
@@ -208,7 +209,7 @@ export function OverviewPage() {
               <div className="panel overflow-hidden">
                 <div
                   aria-hidden="true"
-                  className="hidden grid-cols-[minmax(0,1.4fr)_minmax(9rem,1fr)_repeat(3,5.5rem)] gap-x-6 border-b border-line px-4 py-2 text-sm text-muted sm:grid"
+                  className="hidden grid-cols-[minmax(0,1.4fr)_minmax(9rem,1fr)_repeat(3,5.5rem)] gap-x-6 border-b border-line px-4 py-2 text-sm text-muted lg:grid"
                 >
                   <span>Monitor</span>
                   <span>Last 24 hours</span>
