@@ -50,7 +50,7 @@ describe("parseConfig", () => {
       isProduction: false,
       logLevel: "info",
       port: 3000,
-      database: { url: "postgres://sentinel:sentinel@localhost:5432/sentinel" },
+      database: { url: "postgres://sentinel:sentinel@localhost:5432/sentinel", poolSize: null },
       redis: { url: "redis://localhost:6379" },
       session: { secret: SESSION_SECRET },
       http: { trustProxyHops: 0 },
@@ -154,11 +154,16 @@ describe("parseConfig", () => {
   });
 
   it("accepts both bare and display-name EMAIL_FROM forms", () => {
-    expect(parseConfig({ ...validEnv(), EMAIL_FROM: "alerts@example.com" }).email.from).toBe(
-      "alerts@example.com",
-    );
     expect(
-      parseConfig({ ...validEnv(), EMAIL_FROM: "Sentinel Alerts <alerts@example.com>" }).email.from,
+      parseConfig({ ...validEnv(), RESEND_API_KEY: "re_test", EMAIL_FROM: "alerts@example.com" })
+        .email.from,
+    ).toBe("alerts@example.com");
+    expect(
+      parseConfig({
+        ...validEnv(),
+        RESEND_API_KEY: "re_test",
+        EMAIL_FROM: "Sentinel Alerts <alerts@example.com>",
+      }).email.from,
     ).toBe("Sentinel Alerts <alerts@example.com>");
   });
 
@@ -172,14 +177,22 @@ describe("parseConfig", () => {
       });
     });
 
-    it("requires email delivery settings", () => {
-      const issues = issuesOf({
+    it("runs without email delivery", () => {
+      const config = parseConfig({
         ...productionEnv(),
         RESEND_API_KEY: undefined,
         EMAIL_FROM: undefined,
       });
-      expect(issues.get("RESEND_API_KEY")).toContain("required when NODE_ENV=production");
-      expect(issues.get("EMAIL_FROM")).toContain("required when NODE_ENV=production");
+      expect(config.email).toEqual({ resendApiKey: null, from: null });
+    });
+
+    it("refuses half an email configuration", () => {
+      expect(issuesOf({ ...productionEnv(), EMAIL_FROM: undefined }).get("EMAIL_FROM")).toContain(
+        "set together",
+      );
+      expect(
+        issuesOf({ ...productionEnv(), RESEND_API_KEY: undefined }).get("RESEND_API_KEY"),
+      ).toContain("set together");
     });
 
     it("requires https base URLs", () => {
@@ -262,7 +275,7 @@ describe("parsePipelineConfig", () => {
       isProduction: false,
       logLevel: "info",
       port: 3000,
-      database: { url: pipelineEnv.DATABASE_URL },
+      database: { url: pipelineEnv.DATABASE_URL, poolSize: null },
       redis: { url: pipelineEnv.REDIS_URL },
       probe: { allowCidrs: [] },
       dispatcher: { batchSize: 200, tickMs: 1_000 },
@@ -271,6 +284,15 @@ describe("parsePipelineConfig", () => {
     });
     expect(config).not.toHaveProperty("session");
     expect(config).not.toHaveProperty("encryption");
+  });
+
+  it("caps the Postgres pool when DATABASE_POOL_SIZE is set", () => {
+    expect(parsePipelineConfig({ ...pipelineEnv, DATABASE_POOL_SIZE: "3" }).database.poolSize).toBe(
+      3,
+    );
+    expect(() => parsePipelineConfig({ ...pipelineEnv, DATABASE_POOL_SIZE: "0" })).toThrow(
+      /DATABASE_POOL_SIZE/,
+    );
   });
 
   it("splits PROBE_ALLOW_CIDRS outside production", () => {
@@ -320,7 +342,7 @@ describe("parseNotifierConfig", () => {
     expect(config).not.toHaveProperty("session");
   });
 
-  it("requires email, https and no SSRF exemptions in production", () => {
+  it("requires https and no SSRF exemptions in production, and email is optional", () => {
     let issues = new Map<string, string>();
     try {
       parseNotifierConfig({
@@ -332,12 +354,14 @@ describe("parseNotifierConfig", () => {
       if (!(error instanceof ConfigError)) throw error;
       issues = new Map(error.issues.map((issue) => [issue.variable, issue.message]));
     }
-    expect([...issues.keys()].sort()).toEqual([
-      "EMAIL_FROM",
-      "PROBE_ALLOW_CIDRS",
-      "PUBLIC_BASE_URL",
-      "RESEND_API_KEY",
-    ]);
+    expect([...issues.keys()].sort()).toEqual(["PROBE_ALLOW_CIDRS", "PUBLIC_BASE_URL"]);
+
+    const withoutEmail = parseNotifierConfig({
+      ...notifierEnv,
+      NODE_ENV: "production",
+      PUBLIC_BASE_URL: "https://app.example.com",
+    });
+    expect(withoutEmail.email).toEqual({ resendApiKey: null, from: null });
 
     const production = parseNotifierConfig({
       ...notifierEnv,

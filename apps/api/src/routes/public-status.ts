@@ -22,6 +22,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { AppDeps } from "../context.js";
+import { matchesEtag, negotiateEncoding } from "../http-cache.js";
 import { Problem } from "../problems.js";
 import { renderBadge } from "../status-page/badge.js";
 import { renderFeed } from "../status-page/feed.js";
@@ -46,28 +47,6 @@ const badgeFile = z
   .transform((file) => (BADGE_FILE.exec(file)?.[1] ?? "").toLowerCase());
 const slugBadgeParams = z.object({ slug: slugSchema, file: badgeFile });
 const domainBadgeParams = z.object({ file: badgeFile });
-
-type Encoding = "br" | "gzip" | "identity";
-
-/** The best encoding the client accepts; q=0 refuses one. */
-export function negotiateEncoding(header: string | undefined): Encoding {
-  const accepted = new Set<string>();
-  for (const part of (header ?? "").split(",")) {
-    const [name = "", ...params] = part.trim().toLowerCase().split(";");
-    const refused = params.some((param) => /^\s*q=0(\.0*)?\s*$/.test(param));
-    if (name !== "" && !refused) accepted.add(name);
-  }
-  if (accepted.has("br")) return "br";
-  if (accepted.has("gzip") || accepted.has("*")) return "gzip";
-  return "identity";
-}
-
-/** True when If-None-Match names this ETag; weak comparison, as RFC 9110 asks for If-None-Match. */
-export function matchesEtag(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  if (header.trim() === "*") return true;
-  return header.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag);
-}
 
 interface Representation {
   /** What the bytes are derived from; equal sources give equal bytes. */
@@ -146,18 +125,14 @@ export function publicStatusRoutes(deps: AppDeps): FastifyPluginCallbackZod {
     };
   }
 
-  async function byHost(request: FastifyRequest): Promise<PageAddress> {
+  /** The published page whose custom domain this request came in on, if any. */
+  async function findByHost(request: FastifyRequest): Promise<PageAddress | null> {
     const host = publicStatus.normalizeHost(request.host);
     const page =
       host === statusHost || host === ""
         ? null
         : await publicStatus.findPublishedByDomain(db, host);
-    if (page === null) {
-      throw new Problem(
-        "not_found",
-        `There is no ${request.method} ${request.url.split("?")[0] ?? ""}.`,
-      );
-    }
+    if (page === null) return null;
     let verified = page;
     if (page.customDomainVerifiedAt === null) {
       const now = deps.now();
@@ -171,6 +146,19 @@ export function publicStatusRoutes(deps: AppDeps): FastifyPluginCallbackZod {
       pageUrl: canonicalUrl(verified),
       feedUrl: `${request.protocol}://${request.host}/feed.rss`,
     };
+  }
+
+  function nothingHere(request: FastifyRequest): Problem {
+    return new Problem(
+      "not_found",
+      `There is no ${request.method} ${request.url.split("?")[0] ?? ""}.`,
+    );
+  }
+
+  async function byHost(request: FastifyRequest): Promise<PageAddress> {
+    const address = await findByHost(request);
+    if (address === null) throw nothingHere(request);
+    return address;
   }
 
   async function viewOf(address: PageAddress): Promise<StatusView> {
@@ -272,10 +260,13 @@ export function publicStatusRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         .send(ROBOTS_TXT),
     );
 
-    // The same three on a page's custom domain.
-    app.get("/", { schema: { hide: true } }, async (request, reply) =>
-      sendPage(request, reply, await byHost(request)),
-    );
+    // The same three on a page's custom domain. Anywhere else, / is the dashboard.
+    app.get("/", { schema: { hide: true } }, async (request, reply) => {
+      const address = await findByHost(request);
+      if (address !== null) return sendPage(request, reply, address);
+      if (deps.web !== null) return deps.web.sendIndex(request, reply);
+      throw nothingHere(request);
+    });
     app.get("/feed.rss", { schema: { hide: true } }, async (request, reply) =>
       sendFeed(request, reply, await byHost(request)),
     );

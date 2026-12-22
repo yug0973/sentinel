@@ -43,22 +43,34 @@ const emailFrom = z
   })
   .optional();
 
-/** Email delivery is optional while developing, mandatory in production. */
-function requireEmailInProduction(
+/**
+ * Email delivery is optional everywhere: without it the notifier starts and
+ * email channels fail visibly while Telegram, Slack, Discord and webhooks
+ * deliver. Half a configuration is a mistake, so the two come together.
+ */
+function requireEmailPair(
   env: { readonly RESEND_API_KEY?: string | undefined; readonly EMAIL_FROM?: string | undefined },
   ctx: z.RefinementCtx,
 ): void {
-  for (const key of ["RESEND_API_KEY", "EMAIL_FROM"] as const) {
-    if (env[key] === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: [key],
-        message: "is required when NODE_ENV=production",
-      });
-    }
-  }
+  const missing = (["RESEND_API_KEY", "EMAIL_FROM"] as const).filter(
+    (key) => env[key] === undefined,
+  );
+  if (missing.length !== 1) return;
+  const [key] = missing;
+  if (key === undefined) return;
+  ctx.addIssue({
+    code: "custom",
+    path: [key],
+    message: "must be set together with RESEND_API_KEY and EMAIL_FROM, or both left unset",
+  });
 }
 
+/**
+ * Postgres connections each process may hold. Hosted poolers in session
+ * mode cap the total across every process (Supabase Free: about 15), so
+ * production sets this low; unset, each process keeps its own default.
+ */
+const databasePoolSize = intInRange(1, 100).optional();
 const redisUrl = z.url({ protocol: /^rediss?$/, error: "must be a redis:// or rediss:// URL" });
 const port = intInRange(1, 65_535).default(3000);
 const pipelineFields = {
@@ -97,6 +109,7 @@ export const envSchema = z
     PORT: port,
 
     DATABASE_URL: databaseUrl,
+    DATABASE_POOL_SIZE: databasePoolSize,
     REDIS_URL: redisUrl,
 
     SESSION_SECRET: z.string().min(MIN_SESSION_SECRET_LENGTH, {
@@ -120,11 +133,17 @@ export const envSchema = z
     /** The API probes too: the dashboard's "test this check" runs before a monitor is saved. */
     PROBE_ALLOW_CIDRS: probeAllowCidrs,
 
+    /**
+     * The built dashboard (apps/web/dist). When set, the API serves it on its
+     * own origin; unset in development, where Vite serves it.
+     */
+    WEB_DIST_DIR: z.string().min(1).optional(),
+
     ...pipelineFields,
   })
   .superRefine((env, ctx) => {
+    requireEmailPair(env, ctx);
     if (env.NODE_ENV !== "production") return;
-    requireEmailInProduction(env, ctx);
     if (env.PROBE_ALLOW_CIDRS.length > 0) {
       ctx.addIssue({
         code: "custom",
@@ -149,13 +168,14 @@ export const envSchema = z
     isProduction: env.NODE_ENV === "production",
     logLevel: env.LOG_LEVEL,
     port: env.PORT,
-    database: { url: env.DATABASE_URL },
+    database: { url: env.DATABASE_URL, poolSize: env.DATABASE_POOL_SIZE ?? null },
     redis: { url: env.REDIS_URL },
     session: { secret: env.SESSION_SECRET },
     http: { trustProxyHops: env.TRUST_PROXY_HOPS },
     probe: { allowCidrs: env.PROBE_ALLOW_CIDRS },
     encryption: { key: env.ENCRYPTION_KEY },
     urls: { public: env.PUBLIC_BASE_URL, status: env.STATUS_BASE_URL },
+    web: { distDir: env.WEB_DIST_DIR ?? null },
     email: {
       resendApiKey: env.RESEND_API_KEY ?? null,
       from: env.EMAIL_FROM ?? null,
@@ -206,6 +226,7 @@ export const pipelineEnvSchema = z
     LOG_LEVEL: logLevel,
     PORT: port,
     DATABASE_URL: databaseUrl,
+    DATABASE_POOL_SIZE: databasePoolSize,
     REDIS_URL: redisUrl,
     PROBE_ALLOW_CIDRS: probeAllowCidrs,
     ...pipelineFields,
@@ -224,7 +245,7 @@ export const pipelineEnvSchema = z
     isProduction: env.NODE_ENV === "production",
     logLevel: env.LOG_LEVEL,
     port: env.PORT,
-    database: { url: env.DATABASE_URL },
+    database: { url: env.DATABASE_URL, poolSize: env.DATABASE_POOL_SIZE ?? null },
     redis: { url: env.REDIS_URL },
     probe: { allowCidrs: env.PROBE_ALLOW_CIDRS },
     dispatcher: { batchSize: env.DISPATCH_BATCH_SIZE, tickMs: env.DISPATCH_TICK_MS },
@@ -249,6 +270,7 @@ export const notifierEnvSchema = z
     LOG_LEVEL: logLevel,
     PORT: port,
     DATABASE_URL: databaseUrl,
+    DATABASE_POOL_SIZE: databasePoolSize,
     REDIS_URL: redisUrl,
     ENCRYPTION_KEY: encryptionKey,
     PUBLIC_BASE_URL: baseUrl,
@@ -260,8 +282,8 @@ export const notifierEnvSchema = z
     MAX_DELIVERY_ATTEMPTS: pipelineFields.MAX_DELIVERY_ATTEMPTS,
   })
   .superRefine((env, ctx) => {
+    requireEmailPair(env, ctx);
     if (env.NODE_ENV !== "production") return;
-    requireEmailInProduction(env, ctx);
     if (!env.PUBLIC_BASE_URL.startsWith("https://")) {
       ctx.addIssue({
         code: "custom",
@@ -282,7 +304,7 @@ export const notifierEnvSchema = z
     isProduction: env.NODE_ENV === "production",
     logLevel: env.LOG_LEVEL,
     port: env.PORT,
-    database: { url: env.DATABASE_URL },
+    database: { url: env.DATABASE_URL, poolSize: env.DATABASE_POOL_SIZE ?? null },
     redis: { url: env.REDIS_URL },
     encryption: { key: env.ENCRYPTION_KEY },
     urls: { public: env.PUBLIC_BASE_URL },

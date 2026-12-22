@@ -13,10 +13,11 @@ import {
   PROBE_JOBS,
   probeJobSchema,
   StreamProducer,
+  connectRedis,
 } from "@sentinel/queue";
-import { Redis } from "ioredis";
 import { buildApp } from "./app.js";
 import { RateLimiter } from "./rate-limit.js";
+import { loadWebApp } from "./web-app.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -26,11 +27,12 @@ async function main(): Promise<void> {
   const database = createDatabase({
     url: config.database.url,
     applicationName: "sentinel-api",
+    maxConnections: config.database.poolSize ?? 10,
     onConnectionError: (error) => {
       logger.warn({ err: error }, "idle postgres connection lost; it will be replaced");
     },
   });
-  const redis = new Redis(config.redis.url, { maxRetriesPerRequest: 3 });
+  const redis = connectRedis(config.redis.url);
   redis.on("error", (error) => {
     logger.warn({ err: error }, "redis connection error");
   });
@@ -47,6 +49,13 @@ async function main(): Promise<void> {
     logger.warn("PUBLIC_BASE_URL is plain http; session cookies are not marked secure");
   }
 
+  const web = config.web.distDir === null ? null : await loadWebApp(config.web.distDir);
+  if (web !== null)
+    logger.info(
+      { distDir: config.web.distDir, files: web.paths.length + 1 },
+      "serving the dashboard",
+    );
+
   const app = await buildApp({
     database,
     redis,
@@ -57,6 +66,7 @@ async function main(): Promise<void> {
     probeJobs: new StreamProducer(redis, PROBE_JOBS.stream, probeJobSchema),
     notifications: new StreamProducer(redis, NOTIFICATIONS.stream, notifierMessageSchema),
     probe: createProbeEnvironment({ allowCidrs: config.probe.allowCidrs }),
+    web,
     settings: {
       sessionSecret: config.session.secret,
       secureCookies,

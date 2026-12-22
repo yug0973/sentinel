@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import type { PublicDay, PublicIncident, PublicMonitor, StatusPage } from "@sentinel/db";
 import { describe, expect, it } from "vitest";
-import { matchesEtag, negotiateEncoding } from "../../src/routes/public-status.js";
+import { matchesEtag, negotiateEncoding } from "../../src/http-cache.js";
 import { badgeColour, renderBadge, textWidth } from "../../src/status-page/badge.js";
 import { renderFeed } from "../../src/status-page/feed.js";
 import { escapeMarkup } from "../../src/status-page/markup.js";

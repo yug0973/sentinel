@@ -38,6 +38,7 @@ export * as dashboard from "./repositories/dashboard.js";
 export * as rollups from "./repositories/rollups.js";
 export * as tasks from "./repositories/scheduled-tasks.js";
 export * as publicStatus from "./repositories/public-status.js";
+export * as health from "./repositories/health.js";
 export type { User, NewUser, CreateUserError } from "./repositories/users.js";
 export type {
   Project,

@@ -11,8 +11,8 @@ import {
   StreamProducer,
   notificationEventSchema,
   probeJobSchema,
+  connectRedis,
 } from "@sentinel/queue";
-import { Redis } from "ioredis";
 import { Dispatcher } from "./dispatcher.js";
 
 async function main(): Promise<void> {
@@ -26,9 +26,9 @@ async function main(): Promise<void> {
     },
     url: config.database.url,
     applicationName: "sentinel-dispatcher",
-    maxConnections: 5,
+    maxConnections: config.database.poolSize ?? 5,
   });
-  const redis = new Redis(config.redis.url, { maxRetriesPerRequest: 3 });
+  const redis = connectRedis(config.redis.url);
   redis.on("error", (error) => {
     logger.warn({ err: error }, "redis connection error");
   });

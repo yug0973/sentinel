@@ -1,0 +1,42 @@
+# Redis 7 for Sentinel's queues, rate limits and dedup keys, as its own
+# Fly app on a persistent volume. It has no public address: Sentinel reaches
+# it over Fly's private network at <this app>.internal:6379.
+#
+#   fly apps create <name>-redis
+#   fly volumes create redis_data --size 1 --app <name>-redis
+#   fly secrets set REDIS_PASSWORD=$(openssl rand -hex 32) --app <name>-redis
+#   fly deploy --config deploy/redis/fly.toml --app <name>-redis
+#
+# The app name comes from --app or FLY_APP. See docs/DEPLOY.md.
+
+primary_region = "sin"
+
+[build]
+  image = "redis:7.4-alpine"
+
+[mounts]
+  source = "redis_data"
+  destination = "/data"
+  processes = ["redis"]
+
+# Append-only persistence, so queued probe jobs and notifications survive a
+# restart. noeviction: a full queue must refuse writes, never drop jobs.
+# maxmemory leaves headroom under the machine's 256 MB.
+[processes]
+  redis = """sh -c 'exec redis-server --dir /data --appendonly yes --appendfsync everysec \
+    --maxmemory 160mb --maxmemory-policy noeviction \
+    --requirepass "$REDIS_PASSWORD"'"""
+
+[checks]
+  [checks.redis_tcp]
+    processes = ["redis"]
+    type = "tcp"
+    port = 6379
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "3s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
+  processes = ["redis"]

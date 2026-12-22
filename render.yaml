@@ -1,0 +1,47 @@
+# Sentinel on Render's free plan: one web service running every process, and
+# a free Key Value instance as Redis. Postgres is hosted elsewhere
+# (docs/DEPLOY.md). Limits of the free plan: 512 MB and 0.1 CPU, asleep after
+# 15 minutes without a request, and Redis data is lost when it restarts.
+services:
+  - type: keyvalue
+    name: yug-sentinel-redis
+    plan: free
+    region: singapore
+    # A full queue must refuse writes, never drop jobs.
+    maxmemoryPolicy: noeviction
+    # Reachable from this workspace's services only.
+    ipAllowList: []
+
+  - type: web
+    name: yug-sentinel
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerCommand: sh render/start.sh
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: yug-sentinel-redis
+          property: connectionString
+      # Asked for when the Blueprint is created.
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      # Fewer queries and less memory, to suit a tenth of a CPU.
+      - key: DISPATCH_TICK_MS
+        value: "5000"
+      - key: WORKER_CONCURRENCY
+        value: "10"
+      - key: NOTIFIER_CONCURRENCY
+        value: "5"
+      - key: NODE_OPTIONS
+        value: "--max-old-space-size=96"

@@ -14,6 +14,7 @@ import type { FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { Problem } from "./problems.js";
 import type { RateLimiter } from "./rate-limit.js";
+import type { WebApp } from "./web-app.js";
 
 export interface ApiSettings {
   /** HMAC key for session token hashes. */
@@ -38,6 +39,8 @@ export interface AppDeps {
   /** For "test this check now": the same SSRF guard as the worker (§4.3). */
   readonly probe: ProbeEnvironment;
   readonly settings: ApiSettings;
+  /** The built dashboard, served on this origin; null when another server serves it (development). */
+  readonly web: WebApp | null;
   readonly now: () => Date;
 }
 

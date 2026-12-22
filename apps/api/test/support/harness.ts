@@ -19,6 +19,7 @@ import type { LightMyRequestResponse } from "fastify";
 import { Redis } from "ioredis";
 import { inject } from "vitest";
 import { buildApp, RateLimiter, SESSION_COOKIE, type App } from "../../src/app.js";
+import type { WebApp } from "../../src/web-app.js";
 
 export const PASSWORD = "correct horse battery";
 
@@ -39,6 +40,8 @@ export interface HarnessOptions {
   readonly trustProxyHops?: number;
   /** SSRF exemptions for test checks; loopback by default, for the in-process probe target. */
   readonly probeAllowCidrs?: readonly string[];
+  /** The dashboard build to serve; none by default. */
+  readonly web?: WebApp;
 }
 
 export async function startHarness(
@@ -78,6 +81,7 @@ export async function startHarness(
       trustProxyHops: options.trustProxyHops ?? 0,
       statusBaseUrl: "https://status.example.test/s",
     },
+    web: options.web ?? null,
     now: () => clock.now,
   });
   return {

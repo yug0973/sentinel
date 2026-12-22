@@ -1,3 +1,4 @@
+export { connectRedis } from "./connect.js";
 import { hostname } from "node:os";
 
 export {

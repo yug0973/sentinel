@@ -7,8 +7,7 @@ import { createSecretBox } from "@sentinel/core";
 import { createDatabase } from "@sentinel/db";
 import { createLogger, createMetrics, createOpsServer } from "@sentinel/observability";
 import { createProbeEnvironment } from "@sentinel/probe";
-import { defaultConsumerId } from "@sentinel/queue";
-import { Redis } from "ioredis";
+import { defaultConsumerId, connectRedis } from "@sentinel/queue";
 import { createSender, Notifier } from "./notifier.js";
 
 async function main(): Promise<void> {
@@ -32,9 +31,9 @@ async function main(): Promise<void> {
     },
     url: config.database.url,
     applicationName: "sentinel-notifier",
-    maxConnections: Math.min(config.notifier.concurrency, 20),
+    maxConnections: config.database.poolSize ?? Math.min(config.notifier.concurrency, 20),
   });
-  const redis = new Redis(config.redis.url, { maxRetriesPerRequest: 3 });
+  const redis = connectRedis(config.redis.url);
   redis.on("error", (error) => {
     logger.warn({ err: error }, "redis connection error");
   });
