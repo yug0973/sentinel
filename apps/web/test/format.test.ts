@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { axisTimeLabels, formatAgo, formatMs, formatTime, slugify } from "../src/lib/format.js";
+import {
+  axisTimeLabels,
+  formatAgo,
+  formatInterval,
+  formatTarget,
+  formatMs,
+  formatTime,
+  slugify,
+} from "../src/lib/format.js";
 
 describe("formatAgo", () => {
   const now = new Date("2026-12-22T12:00:00Z");
@@ -72,5 +80,27 @@ describe("slugify", () => {
   it("caps the length at 64 without a trailing hyphen", () => {
     const slug = slugify(`${"a".repeat(63)} b`);
     expect(slug).toBe("a".repeat(63));
+  });
+});
+
+describe("formatInterval", () => {
+  it.each([
+    [30, "30 seconds"],
+    [60, "1 minute"],
+    [90, "90 seconds"],
+    [21_600, "6 hours"],
+    [86_400, "1 day"],
+  ])("%s → %s", (seconds, text) => {
+    expect(formatInterval(seconds)).toBe(text);
+  });
+});
+
+describe("formatTarget", () => {
+  it.each([
+    ["https://shop.example.com/", "shop.example.com"],
+    ["https://shop.example.com/health/", "shop.example.com/health/"],
+    ["db.example.com:5432", "db.example.com:5432"],
+  ])("%s → %s", (target, text) => {
+    expect(formatTarget(target)).toBe(text);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * One segment per hour (overview) or per day (detail). A segment with any
  * failure is hatched coral, any slow check hatched amber, all good solid
- * teal, no checks a dim slot: pattern and colour together, and the whole
+ * teal, no checks a short dim slot: pattern and colour together, and the whole
  * strip carries a sentence for screen readers.
  */
 export interface StripBucket {
@@ -25,7 +25,7 @@ const SEGMENT_CLASS: Record<SegmentKind, string> = {
   down: "hatch-down",
   degraded: "hatch-degraded",
   up: "bg-up",
-  nodata: "bg-nodata",
+  nodata: "h-1/4 self-end bg-nodata",
 };
 
 const SEGMENT_WORD: Record<SegmentKind, string> = {

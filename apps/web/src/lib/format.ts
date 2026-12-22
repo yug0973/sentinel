@@ -88,6 +88,23 @@ export function formatMs(ms: number | null): string {
   return ms >= 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${String(Math.round(ms))} ms`;
 }
 
+/** "30 seconds", "1 minute", "6 hours", "1 day": an interval in its largest whole unit. */
+export function formatInterval(seconds: number): string {
+  const units = [
+    [86_400, "day"],
+    [3_600, "hour"],
+    [60, "minute"],
+  ] as const;
+  const [size, unit] = units.find(([length]) => seconds % length === 0) ?? [1, "second"];
+  const count = seconds / size;
+  return `${String(count)} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+/** A target as people say it: "https://shop.example.com/" → "shop.example.com". */
+export function formatTarget(target: string): string {
+  return target.replace(/^https?:\/\//i, "").replace(/^([^/?#]+)\/$/, "$1");
+}
+
 /** A project slug from its name: "Shop API" → "shop-api", "Café" → "cafe". */
 export function slugify(name: string): string {
   return name
