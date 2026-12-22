@@ -248,6 +248,12 @@ describe("renderStatusPage", () => {
     expect(forged.html).not.toContain("display:none");
   });
 
+  it("keeps the icon sheet out of the layout", () => {
+    // `hidden` means nothing on an <svg>: unsized, it would push the page down 150 px.
+    const { html } = renderStatusPage(buildView(data(), NOW), LINKS);
+    expect(html).toContain('<svg class="sprite" width="0" height="0"');
+  });
+
   it("states the banner, each service's state and the bar in words", () => {
     const { html } = renderStatusPage(
       buildView(

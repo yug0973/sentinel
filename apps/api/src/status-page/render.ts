@@ -51,6 +51,7 @@ a{color:inherit;text-underline-offset:.2em}
 h1,h2,h3,p,ol,ul{margin:0}
 ol,ul{padding:0;list-style:none}
 .wrap{max-width:46rem;margin:0 auto;padding:0 1.25rem}
+.sprite{position:absolute}
 .top{border-top:4px solid var(--accent,var(--line));padding:2rem 0 1.5rem}
 .top .wrap{display:flex;gap:1rem;align-items:center}
 .top img{height:2.5rem;width:auto}
@@ -92,7 +93,7 @@ details .updates{padding-left:1.25rem}
 footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1rem;padding:1.5rem 1.25rem 3rem;border-top:1px solid var(--line);color:var(--mute);font-size:.9375rem}`;
 
 /** One symbol per state; each state has its own shape so it never depends on colour alone. */
-const ICONS = `<svg hidden xmlns="http://www.w3.org/2000/svg"><symbol id="i-operational" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5"/><path d="M4.6 8.3l2.2 2.2 4.6-4.8" fill="none" stroke="#fff" stroke-width="1.8"/></symbol><symbol id="i-degraded" viewBox="0 0 16 16"><path d="M8 .8l7.6 14H.4z"/><path d="M8 5.6v4.3m0 1.4v1.6" stroke="#fff" stroke-width="1.8"/></symbol><symbol id="i-outage" viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3"/><path d="M5 5l6 6m0-6l-6 6" stroke="#fff" stroke-width="1.8"/></symbol><symbol id="i-maintenance" viewBox="0 0 16 16"><path d="M8 0l8 8-8 8-8-8z"/><path d="M8 4.5V8l2.2 1.6" fill="none" stroke="#fff" stroke-width="1.6"/></symbol><symbol id="i-paused" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5"/><path d="M6 5v6m4-6v6" stroke="#fff" stroke-width="1.8"/></symbol></svg>`;
+const ICONS = `<svg class="sprite" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><symbol id="i-operational" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5"/><path d="M4.6 8.3l2.2 2.2 4.6-4.8" fill="none" stroke="#fff" stroke-width="1.8"/></symbol><symbol id="i-degraded" viewBox="0 0 16 16"><path d="M8 .8l7.6 14H.4z"/><path d="M8 5.6v4.3m0 1.4v1.6" stroke="#fff" stroke-width="1.8"/></symbol><symbol id="i-outage" viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3"/><path d="M5 5l6 6m0-6l-6 6" stroke="#fff" stroke-width="1.8"/></symbol><symbol id="i-maintenance" viewBox="0 0 16 16"><path d="M8 0l8 8-8 8-8-8z"/><path d="M8 4.5V8l2.2 1.6" fill="none" stroke="#fff" stroke-width="1.6"/></symbol><symbol id="i-paused" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5"/><path d="M6 5v6m4-6v6" stroke="#fff" stroke-width="1.8"/></symbol></svg>`;
 
 const OVERALL_LABEL: Readonly<Record<OverallState, string>> = {
   operational: "All systems operational",
