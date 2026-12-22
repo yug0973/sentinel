@@ -14,7 +14,9 @@ The app is called `sentinel-example` below; use your own name throughout.
 ## 1. Prerequisites
 
 - [flyctl](https://fly.io/docs/flyctl/install/), signed in with `fly auth login`.
-- A Supabase project (Postgres 16) in the region closest to your Fly region.
+- A Supabase project in the same place as the Fly region. Both configs use
+  Singapore: `sin` on Fly, `ap-southeast-1` on Supabase. Change `primary_region`
+  in both `fly.toml` files to move. `fly platform regions` lists what is offered.
 - A Telegram bot from [@BotFather](https://t.me/BotFather), and your chat id
   (send the bot a message, then open `https://api.telegram.org/bot<token>/getUpdates`).
 
@@ -32,9 +34,9 @@ postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.co
 
 ```sh
 fly apps create sentinel-example-redis
-fly volumes create redis_data --size 1 --region <region> --app sentinel-example-redis
+fly volumes create redis_data --size 1 --region sin --app sentinel-example-redis
 fly secrets set REDIS_PASSWORD="$(openssl rand -hex 32)" --app sentinel-example-redis --stage
-fly deploy --config deploy/redis/fly.toml --app sentinel-example-redis --ha=false
+fly deploy --config deploy/redis/fly.toml --app sentinel-example-redis --ha=false --no-public-ips
 ```
 
 It gets no public address. Sentinel reaches it at

@@ -9,12 +9,15 @@
 #
 # The app name comes from --app or FLY_APP. See docs/DEPLOY.md.
 
+primary_region = "sin"
+
 [build]
   image = "redis:7.4-alpine"
 
 [mounts]
   source = "redis_data"
   destination = "/data"
+  processes = ["redis"]
 
 # Append-only persistence, so queued probe jobs and notifications survive a
 # restart. noeviction: a full queue must refuse writes, never drop jobs.
