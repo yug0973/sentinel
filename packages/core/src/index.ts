@@ -64,3 +64,4 @@ export {
   type SecretBox,
   type SecretError,
 } from "./secrets.js";
+export { formatDuration, formatUptime, uptimeRatio, type CheckCounts } from "./uptime.js";

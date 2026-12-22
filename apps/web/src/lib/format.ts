@@ -3,6 +3,7 @@
  * in milliseconds, uptime with as many decimals as it takes to show that
  * 99.9 % is not 100 %.
  */
+export { formatDuration, formatUptime } from "@sentinel/core/uptime";
 
 /** "14:05" today, "Mon 14:05" this week, "3 Dec 14:05" otherwise. */
 export function formatTime(at: Date, timeZone: string, now: Date = new Date()): string {
@@ -82,38 +83,9 @@ export function formatAgo(at: Date, now: Date = new Date()): string {
   return `${String(Math.floor(hours / 24))} d ago`;
 }
 
-/** "45 s", "12 min", "3 h 20 min", "2 d 4 h". */
-export function formatDuration(totalSeconds: number): string {
-  const seconds = Math.max(0, Math.round(totalSeconds));
-  if (seconds < 60) return `${String(seconds)} s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${String(minutes)} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    const rest = minutes % 60;
-    return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
-  }
-  const days = Math.floor(hours / 24);
-  const rest = hours % 24;
-  return rest === 0 ? `${String(days)} d` : `${String(days)} d ${String(rest)} h`;
-}
-
 export function formatMs(ms: number | null): string {
   if (ms === null) return "–";
   return ms >= 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${String(Math.round(ms))} ms`;
-}
-
-/**
- * Uptime as a percentage, truncated rather than rounded so a shortfall never
- * reads as 100%: 0.99996 is "99.99%", and only a perfect record is "100%".
- * Two decimals from 99% up, where the difference between 99.9 and 99.99 matters.
- */
-export function formatUptime(ratio: number | null): string {
-  if (ratio === null) return "–";
-  if (ratio >= 1) return "100%";
-  const decimals = ratio >= 0.99 ? 2 : 1;
-  const factor = 10 ** decimals;
-  return `${(Math.floor(ratio * 100 * factor) / factor).toFixed(decimals)}%`;
 }
 
 /** A project slug from its name: "Shop API" → "shop-api", "Café" → "cafe". */

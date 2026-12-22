@@ -1,47 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  axisTimeLabels,
-  formatAgo,
-  formatDuration,
-  formatMs,
-  formatTime,
-  formatUptime,
-  slugify,
-} from "../src/lib/format.js";
-
-describe("formatUptime", () => {
-  it("truncates so a shortfall never reads as 100%", () => {
-    expect(formatUptime(1)).toBe("100%");
-    expect(formatUptime(0.99996)).toBe("99.99%");
-    expect(formatUptime(0.9999999)).toBe("99.99%");
-  });
-
-  it("uses one decimal below 99%", () => {
-    expect(formatUptime(0.9876)).toBe("98.7%");
-    expect(formatUptime(0.4)).toBe("40.0%");
-    expect(formatUptime(0)).toBe("0.0%");
-  });
-
-  it("shows a dash without data", () => {
-    expect(formatUptime(null)).toBe("–");
-  });
-});
-
-describe("formatDuration", () => {
-  it.each([
-    [0, "0 s"],
-    [-5, "0 s"],
-    [44.6, "45 s"],
-    [60, "1 min"],
-    [3599, "59 min"],
-    [3600, "1 h"],
-    [12_000, "3 h 20 min"],
-    [86_400, "1 d"],
-    [187_200, "2 d 4 h"],
-  ])("%d s reads %s", (seconds, expected) => {
-    expect(formatDuration(seconds)).toBe(expected);
-  });
-});
+import { axisTimeLabels, formatAgo, formatMs, formatTime, slugify } from "../src/lib/format.js";
 
 describe("formatAgo", () => {
   const now = new Date("2026-12-22T12:00:00Z");
