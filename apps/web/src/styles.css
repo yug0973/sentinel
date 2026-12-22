@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+/*
+ * Sentinel's tokens. Dark is the default (the <html> carries .dark unless the
+ * operator chose light). Every pair of text and ground below meets WCAG AA;
+ * status hues are deepened in the light theme so they still do.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --ground: #f5f7fa;
+  --surface: #ffffff;
+  --raised: #eef2f6;
+  --line: #d5dce5;
+  --ink: #16202c;
+  --muted: #4f5d6d;
+  --accent: #2f5bd3;
+  --accent-ink: #ffffff;
+  --up: #17734f;
+  --degraded: #8a5a00;
+  --down: #b42318;
+  --paused: #556272;
+  --nodata: #c3ccd7;
+}
+
+.dark {
+  --ground: #121a24;
+  --surface: #1a2431;
+  --raised: #223041;
+  --line: #2f3d4f;
+  --ink: #e6edf5;
+  --muted: #a3b1c2;
+  --accent: #7aa2f7;
+  --accent-ink: #0e1724;
+  --up: #3fb68b;
+  --degraded: #e0a43a;
+  --down: #f07a6e;
+  --paused: #95a2b2;
+  --nodata: #34445a;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-up: var(--up);
+  --color-degraded: var(--degraded);
+  --color-down: var(--down);
+  --color-paused: var(--paused);
+  --color-nodata: var(--nodata);
+  --font-sans:
+    "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial,
+    sans-serif;
+}
+
+@layer base {
+  /* A link inside a sentence is told apart by more than its colour (WCAG 1.4.1). */
+  :where(p, li, td, dd) > a:not(.btn) {
+    text-decoration-line: underline;
+    text-underline-offset: 0.2em;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Figures are readings: columns of numbers line up. */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 0.375rem 0.75rem;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--raised);
+  }
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(1.08);
+  }
+  .btn-danger {
+    border-color: var(--down);
+    color: var(--down);
+  }
+  .input {
+    width: 100%;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--ground);
+    padding: 0.4rem 0.6rem;
+    color: var(--ink);
+  }
+  .input[aria-invalid="true"] {
+    border-color: var(--down);
+  }
+  .panel {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 8px;
+  }
+  /* A failed hour is hatched as well as coloured: colour is never the only signal. */
+  .hatch-down {
+    background-color: var(--down);
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 2px,
+      rgb(0 0 0 / 0.35) 2px 4px
+    );
+  }
+  .hatch-degraded {
+    background-color: var(--degraded);
+    background-image: repeating-linear-gradient(
+      90deg,
+      transparent 0 3px,
+      rgb(0 0 0 / 0.25) 3px 4px
+    );
+  }
+}

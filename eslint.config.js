@@ -1,6 +1,7 @@
 // @ts-check
 import js from "@eslint/js";
 import globals from "globals";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
@@ -39,6 +40,14 @@ export default tseslint.config(
       "no-console": "error",
       eqeqeq: ["error", "always"],
     },
+  },
+  {
+    // The dashboard runs in the browser, and follows the rules of hooks.
+    files: ["apps/web/**/*.{ts,tsx}"],
+    ignores: ["apps/web/*.config.ts"],
+    languageOptions: { globals: { ...globals.browser } },
+    plugins: { "react-hooks": reactHooks },
+    rules: { ...reactHooks.configs.recommended.rules },
   },
   {
     // §11.1: process.env is read in exactly one place.
