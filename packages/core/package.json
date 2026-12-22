@@ -19,6 +19,11 @@
       "@sentinel/source": "./src/channels.ts",
       "types": "./dist/channels.d.ts",
       "default": "./dist/channels.js"
+    },
+    "./uptime": {
+      "@sentinel/source": "./src/uptime.ts",
+      "types": "./dist/uptime.d.ts",
+      "default": "./dist/uptime.js"
     }
   },
   "files": [
