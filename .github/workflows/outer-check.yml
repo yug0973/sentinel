@@ -1,0 +1,67 @@
+# The external outer check (§11.3): Sentinel cannot report its own death, so
+# something outside it watches. Every five minutes, from GitHub's network:
+#
+#   /ready             the API answers and reaches Postgres and Redis
+#   /health/pipeline   checks are still finishing (dispatcher and workers alive)
+#
+# A failure, confirmed by three attempts a minute apart, sends a Telegram
+# message and fails the run, so GitHub's failure email is a second channel.
+#
+# Needs the repository variable SENTINEL_URL (e.g. https://<app>.fly.dev) and
+# the secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. Until SENTINEL_URL is
+# set the job is skipped. GitHub runs schedules late under load, and turns
+# them off in a public repository after 60 days without activity.
+name: Outer check
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outer-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: vars.SENTINEL_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe Sentinel from outside
+        id: probe
+        env:
+          SENTINEL_URL: ${{ vars.SENTINEL_URL }}
+        run: |
+          failures=""
+          for path in /ready /health/pipeline; do
+            ok=""
+            for attempt in 1 2 3; do
+              code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$SENTINEL_URL$path" || true)
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              [ "$attempt" -lt 3 ] && sleep 60
+            done
+            if [ -z "$ok" ]; then failures="$failures $path ($code)"; fi
+          done
+          if [ -n "$failures" ]; then
+            echo "failures=$failures" >> "$GITHUB_OUTPUT"
+            echo "::error::Sentinel outer check failed:$failures"
+          fi
+
+      - name: Alert on Telegram
+        if: steps.probe.outputs.failures != ''
+        env:
+          SENTINEL_URL: ${{ vars.SENTINEL_URL }}
+          FAILURES: ${{ steps.probe.outputs.failures }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          curl --fail --silent --show-error --max-time 15 \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=Sentinel outer check failed at ${SENTINEL_URL}:${FAILURES}" \
+            > /dev/null
+          exit 1
