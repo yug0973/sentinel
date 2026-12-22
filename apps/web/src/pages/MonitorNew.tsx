@@ -1,6 +1,7 @@
 /**
  * /monitors/new (§9.1). A first monitor also creates its project, so a new
- * account goes from sign-up to watching a URL in one form.
+ * account goes from sign-up to watching a URL in one form. Existing channels
+ * start ticked: a monitor that tells no one should be a choice, not a slip.
  */
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -95,11 +96,18 @@ export function MonitorNewPage() {
     <>
       <PageHeader
         title="New monitor"
-        description="Sentinel checks it on your schedule, confirms failures before opening an incident, and closes the incident when it recovers."
+        description="Enter a URL to watch. Sentinel tells you when it goes down and when it's back."
       />
-      <div className="max-w-3xl">
+      <div className="max-w-2xl">
         <MonitorForm
-          initial={EMPTY_FORM}
+          initial={{
+            ...EMPTY_FORM,
+            channels: Object.fromEntries(
+              channels.data
+                .filter((channel) => channel.enabled)
+                .map((channel) => [channel.id, "degraded" as const]),
+            ),
+          }}
           channels={channels.data}
           projectField={projectField}
           submitLabel="Create monitor"

@@ -1,12 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import {
   EMPTY_FORM,
   MonitorForm,
+  intervalOptions,
   parseHeaders,
   settingsPayload,
+  suggestName,
   validateForm,
   type MonitorFormState,
 } from "../src/components/MonitorForm.js";
@@ -81,20 +84,44 @@ describe("validateForm", () => {
   });
 });
 
+describe("suggestName", () => {
+  it("takes the host from a URL, a bare host or a host and port", () => {
+    expect(suggestName("https://www.Shop.example.com/health?x=1")).toBe("shop.example.com");
+    expect(suggestName("db.example.com:5432")).toBe("db.example.com");
+  });
+
+  it("suggests nothing until there is a host", () => {
+    expect(suggestName("")).toBe("");
+    expect(suggestName("https://")).toBe("");
+    expect(suggestName("not a url")).toBe("");
+  });
+});
+
+describe("intervalOptions", () => {
+  it("keeps an interval set through the API selectable, in order", () => {
+    expect(intervalOptions("60").map((option) => option.label)).not.toContain("90 seconds");
+    const values = intervalOptions("90").map((option) => Number(option.value));
+    expect(values).toContain(90);
+    expect(values).toEqual([...values].sort((a, b) => a - b));
+  });
+});
+
 describe("<MonitorForm>", () => {
   const renderForm = (onSubmit: (state: MonitorFormState) => void) =>
     render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MonitorForm
-          initial={EMPTY_FORM}
-          channels={[]}
-          submitLabel="Create monitor"
-          pendingLabel="Creating…"
-          submitting={false}
-          submitError={null}
-          onSubmit={onSubmit}
-        />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+          <MonitorForm
+            initial={EMPTY_FORM}
+            channels={[]}
+            submitLabel="Create monitor"
+            pendingLabel="Creating…"
+            submitting={false}
+            submitError={null}
+            onSubmit={onSubmit}
+          />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
 
   it("shows errors on submit and doesn't send an invalid form", async () => {
@@ -112,6 +139,33 @@ describe("<MonitorForm>", () => {
     await userEvent.click(url);
     await userEvent.tab();
     expect(url).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("suggests a name from the URL, and never replaces one that was typed", async () => {
+    renderForm(vi.fn());
+    const name = screen.getByLabelText("Name");
+    await userEvent.type(screen.getByLabelText("URL"), "https://shop.example.com/health");
+    expect(name).toHaveValue("shop.example.com");
+    await userEvent.tab();
+    expect(name).toHaveFocus();
+    await userEvent.keyboard("Shop");
+    expect(name).toHaveValue("Shop");
+    await userEvent.type(screen.getByLabelText("URL"), "/v2");
+    expect(name).toHaveValue("Shop");
+  });
+
+  it("opens the advanced settings when one of them stops the form", async () => {
+    const onSubmit = vi.fn();
+    renderForm(onSubmit);
+    const timeout = screen.getByLabelText("Timeout (ms)");
+    const advanced = timeout.closest("details");
+    expect(advanced).not.toHaveAttribute("open");
+    await userEvent.type(screen.getByLabelText("URL"), "https://shop.example.com");
+    fireEvent.change(timeout, { target: { value: "99999" } });
+    await userEvent.click(screen.getByRole("button", { name: "Create monitor" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(advanced).toHaveAttribute("open");
+    expect(timeout).toHaveAttribute("aria-invalid", "true");
   });
 
   it("submits a valid form", async () => {
