@@ -260,6 +260,15 @@ describe("the feed", () => {
   });
 });
 
+describe("robots.txt", () => {
+  it("lets crawlers find status pages and keeps them out of the API", async () => {
+    const response = await get("/robots.txt");
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["content-type"]).toBe("text/plain; charset=utf-8");
+    expect(response.body).toBe("User-agent: *\nDisallow: /api/\n");
+  });
+});
+
 describe("badges", () => {
   it("serves an SVG badge with a five-minute cache", async () => {
     const response = await get(`/s/shop/badge/${monitorId}.svg`);

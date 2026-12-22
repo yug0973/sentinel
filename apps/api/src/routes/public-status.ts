@@ -34,6 +34,9 @@ const gzipAsync = promisify(gzip);
 export const PAGE_CACHE_CONTROL = "public, max-age=30, stale-while-revalidate=300";
 export const BADGE_CACHE_CONTROL = "public, max-age=300";
 
+/** Status pages are meant to be found; the API is not. */
+export const ROBOTS_TXT = "User-agent: *\nDisallow: /api/\n";
+
 const BADGE_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.svg$/i;
 
 const slugParams = z.object({ slug: slugSchema });
@@ -260,6 +263,13 @@ export function publicStatusRoutes(deps: AppDeps): FastifyPluginCallbackZod {
       },
       async (request, reply) =>
         sendBadge(request, reply, await bySlug(request.params.slug), request.params.file),
+    );
+
+    app.get("/robots.txt", { schema: { hide: true } }, (_request, reply) =>
+      reply
+        .header("cache-control", "public, max-age=86400")
+        .type("text/plain; charset=utf-8")
+        .send(ROBOTS_TXT),
     );
 
     // The same three on a page's custom domain.

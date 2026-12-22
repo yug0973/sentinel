@@ -284,6 +284,9 @@ export function renderStatusPage(view: StatusView, links: PageLinks): RenderedPa
       "default-src 'none'",
       `style-src ${cspHash(css)}`,
       "img-src https: data:",
+      // Same-origin fetches only, for in-page tools such as Lighthouse reading
+      // /robots.txt. No script can run here, so the page itself never connects.
+      "connect-src 'self'",
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",
