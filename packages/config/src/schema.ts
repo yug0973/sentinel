@@ -43,20 +43,26 @@ const emailFrom = z
   })
   .optional();
 
-/** Email delivery is optional while developing, mandatory in production. */
-function requireEmailInProduction(
+/**
+ * Email delivery is optional everywhere: without it the notifier starts and
+ * email channels fail visibly while Telegram, Slack, Discord and webhooks
+ * deliver. Half a configuration is a mistake, so the two come together.
+ */
+function requireEmailPair(
   env: { readonly RESEND_API_KEY?: string | undefined; readonly EMAIL_FROM?: string | undefined },
   ctx: z.RefinementCtx,
 ): void {
-  for (const key of ["RESEND_API_KEY", "EMAIL_FROM"] as const) {
-    if (env[key] === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: [key],
-        message: "is required when NODE_ENV=production",
-      });
-    }
-  }
+  const missing = (["RESEND_API_KEY", "EMAIL_FROM"] as const).filter(
+    (key) => env[key] === undefined,
+  );
+  if (missing.length !== 1) return;
+  const [key] = missing;
+  if (key === undefined) return;
+  ctx.addIssue({
+    code: "custom",
+    path: [key],
+    message: "must be set together with RESEND_API_KEY and EMAIL_FROM, or both left unset",
+  });
 }
 
 const redisUrl = z.url({ protocol: /^rediss?$/, error: "must be a redis:// or rediss:// URL" });
@@ -123,8 +129,8 @@ export const envSchema = z
     ...pipelineFields,
   })
   .superRefine((env, ctx) => {
+    requireEmailPair(env, ctx);
     if (env.NODE_ENV !== "production") return;
-    requireEmailInProduction(env, ctx);
     if (env.PROBE_ALLOW_CIDRS.length > 0) {
       ctx.addIssue({
         code: "custom",
@@ -260,8 +266,8 @@ export const notifierEnvSchema = z
     MAX_DELIVERY_ATTEMPTS: pipelineFields.MAX_DELIVERY_ATTEMPTS,
   })
   .superRefine((env, ctx) => {
+    requireEmailPair(env, ctx);
     if (env.NODE_ENV !== "production") return;
-    requireEmailInProduction(env, ctx);
     if (!env.PUBLIC_BASE_URL.startsWith("https://")) {
       ctx.addIssue({
         code: "custom",
