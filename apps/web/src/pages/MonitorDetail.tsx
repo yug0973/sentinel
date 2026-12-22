@@ -1,11 +1,12 @@
 /**
- * /monitors/:id (§9.1): latency percentiles over a chosen range, 90 days of
- * uptime bars, recent checks, incident history and the edit form. Pause and
+ * /monitors/:id (§9.1): the monitor's vital facts, latency percentiles over a
+ * chosen range, 90 days of uptime bars, incident history, recent checks and
+ * the edit form. Pause and
  * resume update the page before the server answers; deleting asks for the
  * monitor's name.
  */
 import { LATENCY_RANGES, type LatencyRange, type MonitorDetail } from "@sentinel/contract";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ApiError } from "../api/client.js";
 import {
@@ -16,6 +17,7 @@ import {
   useLatency,
   useMonitor,
   useMonitorIncidents,
+  useMonitorOverview,
   usePauseMonitor,
   useRecentResults,
   useUpdateMonitor,
@@ -23,6 +25,7 @@ import {
 import { useUser } from "../components/AppShell.js";
 import { ConfirmDelete } from "../components/Dialog.js";
 import { EmptyState, LoadError, Loading, PageHeader, useToast } from "../components/Feedback.js";
+import { Icon } from "../components/Icons.js";
 import { LatencyChart } from "../components/LatencyChart.js";
 import {
   MonitorForm,
@@ -32,21 +35,25 @@ import {
 } from "../components/MonitorForm.js";
 import { MonitorStatusBadge, OutcomeBadge, StatusGlyph } from "../components/Status.js";
 import { UptimeStrip } from "../components/UptimeStrip.js";
+import { useNow } from "../lib/now.js";
 import {
+  formatAgo,
   formatDateTime,
   formatDay,
   formatDuration,
+  formatInterval,
   formatMs,
+  formatTarget,
   formatTime,
   formatUptime,
 } from "../lib/format.js";
 
 const RANGE_LABEL: Record<LatencyRange, string> = {
-  "1h": "1 hour",
-  "24h": "24 hours",
-  "7d": "7 days",
-  "30d": "30 days",
-  "90d": "90 days",
+  "1h": "Last hour",
+  "24h": "Last 24 hours",
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  "90d": "Last 90 days",
 };
 
 const PAUSE_OPTIONS = [
@@ -56,45 +63,113 @@ const PAUSE_OPTIONS = [
   { label: "30 days", ms: 30 * 86_400_000 },
 ] as const;
 
+/** Recent checks shown before "Show all". */
+const RESULTS_AT_FIRST = 8;
+
+/** A monitor younger than this opens on the last hour: a day's chart would be mostly empty. */
+const YOUNG_MS = 3 * 3_600_000;
+
 function Section({
   id,
   title,
+  actions,
   children,
 }: {
   id: string;
   title: string;
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section aria-labelledby={id} className="mb-10">
-      <h2 id={id} className="mb-3 text-lg font-semibold">
-        {title}
-      </h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id={id} className="text-lg font-semibold">
+          {title}
+        </h2>
+        {actions}
+      </div>
       {children}
     </section>
   );
 }
 
-function LatencySection({ monitorId, timeZone }: { monitorId: string; timeZone: string }) {
-  const [range, setRange] = useState<LatencyRange>("24h");
-  const latency = useLatency(monitorId, range);
+/** What an operator asks first: is it fine, how fast, how often, and who gets told. */
+function Facts({ monitor }: { monitor: MonitorDetail }) {
+  const overview = useMonitorOverview(monitor.id);
+  const channels = useChannels();
+  const now = useNow();
+  const entry = overview.data;
+  const names = monitor.channels.flatMap(
+    (link) => channels.data?.find((channel) => channel.id === link.channelId)?.name ?? [],
+  );
+  const facts = [
+    {
+      label: "Last check",
+      value:
+        monitor.lastCheckedAt === null
+          ? "Not yet"
+          : formatAgo(monitor.lastCheckedAt, new Date(now)),
+    },
+    { label: "Uptime 24 h", value: formatUptime(entry?.uptime24h ?? null) },
+    { label: "p95 latency 24 h", value: formatMs(entry?.p95Ms24h ?? null) },
+    { label: "Checked every", value: formatInterval(monitor.intervalSeconds) },
+  ];
   return (
-    <Section id="latency" title="Latency">
-      <div role="group" aria-label="Chart range" className="mb-3 flex flex-wrap gap-1">
-        {LATENCY_RANGES.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={option === range}
-            className={`btn py-1 text-sm ${option === range ? "border-accent bg-raised" : ""}`}
-            onClick={() => {
-              setRange(option);
-            }}
-          >
-            {RANGE_LABEL[option]}
-          </button>
-        ))}
+    <dl className="panel mb-10 grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 lg:grid-cols-5">
+      {facts.map((fact) => (
+        <div key={fact.label}>
+          <dt className="text-sm text-muted">{fact.label}</dt>
+          <dd className="num font-semibold">{fact.value}</dd>
+        </div>
+      ))}
+      <div className="col-span-2 min-w-0 lg:col-span-1">
+        <dt className="text-sm text-muted">Alerts go to</dt>
+        <dd className="font-semibold break-words">
+          {monitor.channels.length === 0 ? (
+            <span className="inline-flex items-center gap-1.5">
+              <StatusGlyph tone="degraded" />
+              No one
+            </span>
+          ) : channels.isPending ? (
+            "…"
+          ) : names.length === 0 ? (
+            `${String(monitor.channels.length)} ${monitor.channels.length === 1 ? "channel" : "channels"}`
+          ) : (
+            names.join(", ")
+          )}
+        </dd>
       </div>
+    </dl>
+  );
+}
+
+function LatencySection({ monitor, timeZone }: { monitor: MonitorDetail; timeZone: string }) {
+  const [range, setRange] = useState<LatencyRange>(() =>
+    Date.now() - monitor.createdAt.getTime() < YOUNG_MS ? "1h" : "24h",
+  );
+  const latency = useLatency(monitor.id, range);
+  return (
+    <Section
+      id="latency"
+      title="Latency"
+      actions={
+        <div role="group" aria-label="Chart range" className="segmented">
+          {LATENCY_RANGES.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={option === range}
+              title={RANGE_LABEL[option]}
+              onClick={() => {
+                setRange(option);
+              }}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      }
+    >
       <div className="panel p-4">
         {latency.isPending ? (
           <Loading what="latency" />
@@ -126,7 +201,9 @@ function DailySection({ monitorId }: { monitorId: string }) {
         ) : (
           <p className="num mb-3 text-2xl font-semibold">
             {formatUptime(available / total)}
-            <span className="ml-2 text-sm font-normal text-muted">over {String(total)} checks</span>
+            <span className="ml-2 text-sm font-normal text-muted">
+              over {total.toLocaleString("en-GB")} checks
+            </span>
           </p>
         )}
         <UptimeStrip
@@ -188,6 +265,8 @@ function DailySection({ monitorId }: { monitorId: string }) {
 
 function ResultsSection({ monitorId, timeZone }: { monitorId: string; timeZone: string }) {
   const results = useRecentResults(monitorId);
+  const [all, setAll] = useState(false);
+  const shown = all ? results.data : results.data?.slice(0, RESULTS_AT_FIRST);
   return (
     <Section id="results" title="Recent checks">
       {results.isPending ? (
@@ -221,7 +300,7 @@ function ResultsSection({ monitorId, timeZone }: { monitorId: string; timeZone: 
               </tr>
             </thead>
             <tbody>
-              {results.data.map((result) => (
+              {shown?.map((result) => (
                 <tr
                   key={`${result.scheduledFor.toISOString()}-${result.region}`}
                   className="border-b border-line last:border-0"
@@ -249,6 +328,17 @@ function ResultsSection({ monitorId, timeZone }: { monitorId: string; timeZone: 
               ))}
             </tbody>
           </table>
+          {!all && results.data.length > RESULTS_AT_FIRST && (
+            <button
+              type="button"
+              className="w-full cursor-pointer border-t border-line px-4 py-2.5 text-left text-sm text-accent hover:bg-raised"
+              onClick={() => {
+                setAll(true);
+              }}
+            >
+              Show the last {results.data.length} checks
+            </button>
+          )}
         </div>
       )}
     </Section>
@@ -322,12 +412,27 @@ function PauseControl({ monitor }: { monitor: MonitorDetail }) {
   }
   return (
     <div className="flex">
-      <label htmlFor="pause-for" className="sr-only">
+      <button
+        type="button"
+        className="btn rounded-r-none"
+        disabled={pause.isPending}
+        onClick={() => {
+          pause.mutate(new Date(Date.now() + choice), {
+            onSuccess: () => {
+              toast.info(`Checks for “${monitor.name}” paused.`);
+            },
+            onError: toast.error,
+          });
+        }}
+      >
         Pause for
+      </button>
+      <label htmlFor="pause-for" className="sr-only">
+        Pause length
       </label>
       <select
         id="pause-for"
-        className="input w-auto rounded-r-none border-r-0 py-1"
+        className="input w-auto rounded-l-none border-l-0 bg-surface py-1"
         value={choice}
         onChange={(event) => {
           setChoice(Number(event.target.value));
@@ -339,21 +444,6 @@ function PauseControl({ monitor }: { monitor: MonitorDetail }) {
           </option>
         ))}
       </select>
-      <button
-        type="button"
-        className="btn rounded-l-none"
-        disabled={pause.isPending}
-        onClick={() => {
-          pause.mutate(new Date(Date.now() + choice), {
-            onSuccess: () => {
-              toast.info(`Checks for “${monitor.name}” paused.`);
-            },
-            onError: toast.error,
-          });
-        }}
-      >
-        Pause
-      </button>
     </div>
   );
 }
@@ -370,6 +460,11 @@ export function MonitorDetailPage() {
   const checkNow = useCheckNow(id);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const name = monitor.data?.name;
+
+  useEffect(() => {
+    if (name !== undefined) document.title = `${name} – Sentinel`;
+  }, [name]);
 
   if (monitor.isPending) return <Loading what="the monitor" />;
   if (monitor.isError) {
@@ -394,12 +489,30 @@ export function MonitorDetailPage() {
 
   return (
     <>
+      <Link
+        to="/"
+        className="mb-2 -ml-1 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"
+      >
+        <Icon name="back" size={16} />
+        All monitors
+      </Link>
       <PageHeader
         title={data.name}
         description={
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <MonitorStatusBadge monitor={data} />
-            <span className="break-all">{data.target}</span>
+            {data.type === "http" || data.type === "keyword" ? (
+              <a
+                href={data.target}
+                target="_blank"
+                rel="noreferrer"
+                className="break-all underline underline-offset-2 hover:text-ink"
+              >
+                {formatTarget(data.target)}
+              </a>
+            ) : (
+              <span className="break-all">{data.target}</span>
+            )}
             {paused && data.pausedUntil !== null && (
               <span>Paused until {formatTime(data.pausedUntil, user.timezone)}</span>
             )}
@@ -433,15 +546,6 @@ export function MonitorDetailPage() {
               }}
             >
               {editing ? "Close editor" : "Edit"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => {
-                setDeleting(true);
-              }}
-            >
-              Delete
             </button>
           </>
         }
@@ -483,10 +587,21 @@ export function MonitorDetailPage() {
         </section>
       )}
 
-      <LatencySection monitorId={id} timeZone={user.timezone} />
+      <Facts monitor={data} />
+      <LatencySection key={id} monitor={data} timeZone={user.timezone} />
       <DailySection monitorId={id} />
-      <ResultsSection monitorId={id} timeZone={user.timezone} />
       <IncidentsSection monitorId={id} timeZone={user.timezone} />
+      <ResultsSection monitorId={id} timeZone={user.timezone} />
+
+      <button
+        type="button"
+        className="btn btn-danger"
+        onClick={() => {
+          setDeleting(true);
+        }}
+      >
+        Delete monitor…
+      </button>
 
       <ConfirmDelete
         open={deleting}

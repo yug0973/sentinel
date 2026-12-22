@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { errorMessage } from "../api/client.js";
+import { StatusGlyph } from "./Status.js";
 
 export function PageHeader({
   title,
@@ -23,7 +24,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {description !== undefined && <p className="mt-1 max-w-prose text-muted">{description}</p>}
@@ -101,16 +102,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-20 z-50 md:bottom-4 flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
       >
         {toasts.map((toast) => (
           <p
             key={toast.id}
             role={toast.tone === "error" ? "alert" : "status"}
-            className={`panel pointer-events-auto border-l-4 px-4 py-3 shadow-lg ${
-              toast.tone === "error" ? "border-l-down" : "border-l-accent"
+            className={`panel pointer-events-auto flex items-start gap-2.5 px-4 py-3 shadow-lg ${
+              toast.tone === "error" ? "border-down" : ""
             }`}
           >
+            {toast.tone === "error" && (
+              <span className="mt-1.5">
+                <StatusGlyph tone="down" />
+              </span>
+            )}
             {toast.message}
           </p>
         ))}

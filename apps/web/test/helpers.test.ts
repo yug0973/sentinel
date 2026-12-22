@@ -2,12 +2,43 @@
 import type { IncidentDetail, LatencySeries } from "@sentinel/contract";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../src/api/client.js";
-import { toColumns } from "../src/components/LatencyChart.js";
+import { readoutIndex, toColumns } from "../src/components/LatencyChart.js";
 import { describeStrip, segmentKind, type StripBucket } from "../src/components/UptimeStrip.js";
 import { createSequenceMatcher } from "../src/lib/shortcuts.js";
 import { safeNext } from "../src/pages/AuthPage.js";
 import { timelineOf } from "../src/pages/IncidentDetail.js";
+import { verdict } from "../src/pages/Overview.js";
 import { describeDevice } from "../src/pages/Settings.js";
+
+describe("verdict", () => {
+  const checked = new Date("2026-12-22T10:00:00Z");
+  const up = { status: "UP", lastCheckedAt: checked } as const;
+  const down = { status: "DOWN", lastCheckedAt: checked } as const;
+  const slow = { status: "DEGRADED", lastCheckedAt: checked } as const;
+  const paused = { status: "PAUSED", lastCheckedAt: checked } as const;
+  const fresh = { status: "UP", lastCheckedAt: null } as const;
+
+  it.each([
+    [[up], "up", "Your monitor is up"],
+    [[up, up], "up", "All 2 monitors are up"],
+    [[up, paused, fresh], "up", "1 monitor up, 1 waiting for a first check, 1 paused"],
+    [[up, slow], "degraded", "1 of 2 monitors degraded"],
+    [[up, down, slow], "down", "1 of 3 monitors down, 1 degraded"],
+    [[paused], "paused", "Every monitor is paused"],
+    [[fresh, paused], "nodata", "Waiting for the first checks"],
+  ])("sums up case %#", (monitors, tone, text) => {
+    expect(verdict(monitors)).toEqual({ tone, text });
+  });
+});
+
+describe("readoutIndex", () => {
+  it("prefers the hovered bucket, and falls back to the latest with checks", () => {
+    expect(readoutIndex([10, null, 30, null], 0)).toBe(0);
+    expect(readoutIndex([10, null, 30, null], 1)).toBe(2);
+    expect(readoutIndex([10, null, 30, null], null)).toBe(2);
+    expect(readoutIndex([null, null], null)).toBeNull();
+  });
+});
 
 describe("safeNext", () => {
   it("keeps same-app paths", () => {

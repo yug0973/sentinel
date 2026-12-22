@@ -65,9 +65,10 @@ test("a monitor is created, goes down, is acknowledged and recovers", async ({ p
     await page.getByRole("link", { name: "New monitor" }).first().click();
     await expect(page.getByRole("heading", { name: "New monitor" })).toBeVisible();
     await page.getByLabel("Project name").fill(`E2E ${run}`);
-    await page.getByLabel("Name", { exact: true }).fill(monitorName);
     await page.getByLabel("URL").fill(MONITOR_URL);
-    await page.getByLabel("Check every (seconds)").fill("30");
+    await page.getByLabel("Name", { exact: true }).fill(monitorName);
+    await page.getByLabel("Check every").selectOption("30");
+    await page.getByText("Advanced settings").click();
     await page.getByLabel("Failures before an incident").fill("2");
     await page.getByLabel("Successes before recovery").fill("2");
     await page.getByRole("button", { name: "Test this check now" }).click();

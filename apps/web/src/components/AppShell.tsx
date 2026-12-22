@@ -1,6 +1,6 @@
 /**
- * The signed-in frame: a navigation rail, a skip link, keyboard shortcuts and
- * their help. Signed-out visitors are sent to /login and brought back after.
+ * The signed-in frame: a navigation rail (on phones, a tab bar within thumb's
+ * reach), a skip link, keyboard shortcuts and their help. Signed-out visitors are sent to /login and brought back after.
  */
 import { useCallback, useState } from "react";
 import type { User } from "@sentinel/contract";
@@ -14,19 +14,20 @@ import {
   useOutletContext,
 } from "react-router";
 import { isUnauthenticated } from "../api/client.js";
-import { useMe, useSignOut } from "../api/hooks.js";
+import { useMe, useOpenIncidentCount, useSignOut } from "../api/hooks.js";
 import { SHORTCUTS, useShortcuts } from "../lib/shortcuts.js";
 import { useTheme } from "../lib/theme.js";
 import { Dialog } from "./Dialog.js";
 import { LoadError, Loading } from "./Feedback.js";
+import { Icon, type IconName } from "./Icons.js";
 
-const NAV = [
-  { to: "/", label: "Overview", end: true },
-  { to: "/incidents", label: "Incidents", end: false },
-  { to: "/channels", label: "Channels", end: false },
-  { to: "/status-pages", label: "Status pages", end: false },
-  { to: "/settings", label: "Settings", end: false },
-] as const;
+const NAV: readonly { to: string; label: string; icon: IconName }[] = [
+  { to: "/", label: "Overview", icon: "overview" },
+  { to: "/incidents", label: "Incidents", icon: "incidents" },
+  { to: "/channels", label: "Channels", icon: "channels" },
+  { to: "/status-pages", label: "Status pages", icon: "statusPages" },
+  { to: "/settings", label: "Settings", icon: "settings" },
+];
 
 /** The signed-in user, for any page inside the shell. */
 export function useUser(): User {
@@ -54,6 +55,69 @@ function Wordmark() {
       </svg>
       Sentinel
     </span>
+  );
+}
+
+/** The number beside "Incidents" while any are open. */
+function OpenCount({ count, className = "" }: { count: number; className?: string }) {
+  if (count === 0) return null;
+  return (
+    <span
+      className={`num min-w-5 rounded-full bg-down px-1.5 text-center text-xs leading-5 font-semibold text-ground ${className}`}
+    >
+      {count}
+      <span className="sr-only"> open</span>
+    </span>
+  );
+}
+
+/** Mounted only when signed in, so the count is never asked for without a session. */
+function RailNav() {
+  const openIncidents = useOpenIncidentCount();
+  return (
+    <nav aria-label="Main">
+      <ul className="flex flex-col gap-0.5">
+        {NAV.map((item) => (
+          <li key={item.to}>
+            <NavLink to={item.to} end={item.to === "/"} className="nav-link">
+              <Icon name={item.icon} />
+              {item.label}
+              {item.to === "/incidents" && <OpenCount count={openIncidents} className="ml-auto" />}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function TabBar() {
+  const openIncidents = useOpenIncidentCount();
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      <ul className="grid grid-cols-5">
+        {NAV.map((item) => (
+          <li key={item.to}>
+            <NavLink
+              to={item.to}
+              end={item.to === "/"}
+              className={({ isActive }) =>
+                `nav-link relative h-14 flex-col justify-center gap-1 rounded-none px-0 text-xs whitespace-nowrap ${isActive ? "bg-transparent" : ""}`
+              }
+            >
+              <Icon name={item.icon} />
+              {item.label}
+              {item.to === "/incidents" && (
+                <OpenCount count={openIncidents} className="absolute top-1 left-1/2 ml-1.5" />
+              )}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -115,6 +179,15 @@ export function AppShell() {
     );
   }
 
+  const themeLabel = theme === "dark" ? "Light theme" : "Dark theme";
+  const themeIcon: IconName = theme === "dark" ? "sun" : "moon";
+  const toggleTheme = () => {
+    setTheme(theme === "dark" ? "light" : "dark");
+  };
+  const leave = () => {
+    signOut.mutate(undefined, { onSettled: () => void navigate("/login") });
+  };
+
   return (
     <div className="min-h-screen md:grid md:grid-cols-[13.5rem_1fr]">
       <a
@@ -123,71 +196,59 @@ export function AppShell() {
       >
         Skip to content
       </a>
-      <aside className="border-b border-line bg-surface md:sticky md:top-0 md:h-screen md:border-r md:border-b-0">
-        <div className="flex h-full flex-col gap-4 p-4">
+      <header className="sticky top-0 z-30 flex items-center border-b border-line bg-surface py-1 pr-1 pl-4 md:hidden">
+        <Wordmark />
+        <div className="ml-auto flex">
+          <button type="button" className="icon-btn" aria-label={themeLabel} onClick={toggleTheme}>
+            <Icon name={themeIcon} />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Sign out" onClick={leave}>
+            <Icon name="signOut" />
+          </button>
+        </div>
+      </header>
+      <aside className="hidden border-r border-line bg-surface md:sticky md:top-0 md:block md:h-screen">
+        <div className="flex h-full flex-col gap-5 overflow-y-auto p-4">
           <Wordmark />
-          <nav aria-label="Main">
-            <ul className="flex flex-wrap gap-1 md:flex-col">
-              {NAV.map((item) => (
-                <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) =>
-                      `block rounded-md px-3 py-1.5 ${
-                        isActive ? "bg-raised font-semibold text-ink" : "text-muted hover:text-ink"
-                      }`
-                    }
-                  >
-                    {item.label}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <div className="mt-auto flex flex-col gap-2 text-sm">
-            <p className="truncate text-muted" title={me.data.email}>
+          <RailNav />
+          <div className="mt-auto flex flex-col gap-0.5 border-t border-line pt-3 text-sm">
+            <p className="truncate px-2.5 pb-1 text-muted" title={me.data.email}>
               {me.data.email}
             </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn"
-                aria-pressed={theme === "light"}
-                onClick={() => {
-                  setTheme(theme === "dark" ? "light" : "dark");
-                }}
-              >
-                {theme === "dark" ? "Light theme" : "Dark theme"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  signOut.mutate(undefined, { onSettled: () => void navigate("/login") });
-                }}
-              >
-                Sign out
-              </button>
-            </div>
+            <button type="button" className="nav-link" onClick={toggleTheme}>
+              <Icon name={themeIcon} />
+              {themeLabel}
+            </button>
+            <button type="button" className="nav-link" onClick={leave}>
+              <Icon name="signOut" />
+              Sign out
+            </button>
             <button
               type="button"
-              className="self-start text-muted underline-offset-2 hover:underline"
+              className="nav-link"
               onClick={() => {
                 setHelpOpen(true);
               }}
             >
-              Keyboard shortcuts <kbd className="ml-1 rounded border border-line px-1">?</kbd>
+              <kbd className="grid size-5 place-items-center rounded border border-line text-xs">
+                ?
+              </kbd>
+              Keyboard shortcuts
             </button>
           </div>
         </div>
       </aside>
-      <main id="main" tabIndex={-1} className="min-w-0 px-4 py-6 outline-none md:px-8">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="min-w-0 px-4 pt-6 pb-24 outline-none md:px-8 md:pb-10"
+      >
         <div className="mx-auto max-w-6xl">
           <Outlet context={me.data} />
           <ScrollRestoration />
         </div>
       </main>
+      <TabBar />
       <Dialog
         open={helpOpen}
         onClose={() => {

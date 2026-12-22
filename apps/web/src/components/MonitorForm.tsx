@@ -5,6 +5,9 @@
  * the form can't accept what the server would refuse; whatever the server
  * still rejects (for example a header the probe forbids) is shown against
  * its field. "Test this check now" runs the probe once without saving.
+ *
+ * What most monitors need (a target, a name, how often, who to tell) is in
+ * view; the rest has sound defaults and waits under "Advanced settings".
  */
 import { HTTP_METHODS } from "@sentinel/core/domain";
 import {
@@ -14,9 +17,10 @@ import {
   type ProbeTestResult,
 } from "@sentinel/contract";
 import { useMemo, useState, type SubmitEvent, type ReactNode } from "react";
+import { Link } from "react-router";
 import { ApiError, errorMessage } from "../api/client.js";
 import { useTestProbe } from "../api/hooks.js";
-import { formatMs } from "../lib/format.js";
+import { formatInterval, formatMs } from "../lib/format.js";
 import { CheckboxField, FieldShell, SelectField, TextField } from "./Field.js";
 import { OutcomeBadge } from "./Status.js";
 
@@ -104,6 +108,38 @@ export function parseHeaders(text: string): {
     headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
   }
   return { headers, bad: null };
+}
+
+/** The settings kept under "Advanced settings", which opens itself when one needs attention. */
+const ADVANCED_FIELDS = [
+  "method",
+  "expectedStatusCodes",
+  "timeoutMs",
+  "degradedLatencyMs",
+  "failureThreshold",
+  "recoveryThreshold",
+  "headers",
+  "body",
+  "followRedirects",
+  "verifyTls",
+] as const satisfies readonly (keyof MonitorFormState)[];
+
+const INTERVALS = [30, 60, 300, 900, 1_800, 3_600, 21_600, 86_400];
+
+/** The usual intervals, plus the monitor's own if it was set to something else through the API. */
+export function intervalOptions(current: string): { value: string; label: string }[] {
+  const seconds = Number(current);
+  const all =
+    Number.isInteger(seconds) && seconds > 0 && !INTERVALS.includes(seconds)
+      ? [...INTERVALS, seconds].sort((a, b) => a - b)
+      : INTERVALS;
+  return all.map((value) => ({ value: String(value), label: formatInterval(value) }));
+}
+
+/** A name to start from: "https://www.shop.example.com/x" → "shop.example.com". */
+export function suggestName(target: string): string {
+  const host = /^(?:https?:\/\/)?([^/?#:\s]+\.[^/?#:\s]+)/i.exec(target.trim())?.[1] ?? "";
+  return host.replace(/^www\./i, "").toLowerCase();
 }
 
 const FIELD_NAMES = new Set<string>(Object.keys(EMPTY_FORM));
@@ -226,6 +262,16 @@ export function MonitorForm({
   const test = useTestProbe();
   const errors = useMemo(() => validateForm(form), [form]);
   const http = form.type === "http" || form.type === "keyword";
+  /** Until the operator names the monitor, its name follows the target. */
+  const [nameEdited, setNameEdited] = useState(initial.name !== "");
+  const [advancedOpen, setAdvancedOpen] = useState(() =>
+    ADVANCED_FIELDS.some((field) => initial[field] !== EMPTY_FORM[field]),
+  );
+  const advancedInvalid = ADVANCED_FIELDS.some(
+    (field) =>
+      (submitted && errors[field] !== undefined) ||
+      (submitError instanceof ApiError && submitError.fieldError(field) !== undefined),
+  );
 
   const set = <K extends keyof MonitorFormState>(key: K, value: MonitorFormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -284,7 +330,6 @@ export function MonitorForm({
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-2 text-lg font-semibold">What to check</legend>
         {projectField}
-        <TextField label="Name" autoComplete="off" {...text("name")} />
         <SelectField
           label="Check type"
           value={form.type}
@@ -305,6 +350,10 @@ export function MonitorForm({
           spellCheck={false}
           autoComplete="off"
           {...text("target")}
+          onChange={(event) => {
+            set("target", event.target.value);
+            if (!nameEdited) set("name", suggestName(event.target.value));
+          }}
         />
         {form.type === "keyword" && (
           <div className="grid gap-4 sm:grid-cols-[1fr_14rem]">
@@ -322,65 +371,29 @@ export function MonitorForm({
             />
           </div>
         )}
-        {http && (
-          <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
-            <SelectField
-              label="Method"
-              value={form.method}
-              onChange={(event) => {
-                set("method", event.target.value as MonitorFormState["method"]);
-              }}
-              options={HTTP_METHODS.map((method) => ({ value: method, label: method }))}
-            />
-            <TextField
-              label="Expected status codes"
-              hint="Comma-separated, such as 200, 204."
-              inputMode="numeric"
-              {...text("expectedStatusCodes")}
-            />
-          </div>
-        )}
-      </fieldset>
-
-      <fieldset className="flex flex-col gap-4">
-        <legend className="mb-2 text-lg font-semibold">How often and how strict</legend>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <TextField
-            label="Check every (seconds)"
-            type="number"
-            min={30}
-            max={86400}
-            hint="30 seconds to 1 day."
-            {...text("intervalSeconds")}
-          />
-          <TextField
-            label="Timeout (ms)"
-            type="number"
-            min={1}
-            max={30000}
-            hint="Up to 30 000."
-            {...text("timeoutMs")}
-          />
-          <TextField
-            label="Slow above (ms)"
-            type="number"
-            min={1}
-            hint="Optional. Slower checks count as degraded."
-            {...text("degradedLatencyMs")}
-          />
-          <TextField
-            label="Failures before an incident"
-            type="number"
-            min={1}
-            max={100}
-            {...text("failureThreshold")}
-          />
-          <TextField
-            label="Successes before recovery"
-            type="number"
-            min={1}
-            max={100}
-            {...text("recoveryThreshold")}
+        <TextField
+          label="Name"
+          hint="Shown on the overview and in alerts."
+          autoComplete="off"
+          {...text("name")}
+          onChange={(event) => {
+            setNameEdited(true);
+            set("name", event.target.value);
+          }}
+          onFocus={(event) => {
+            // A suggestion is there to be typed over.
+            if (!nameEdited) event.target.select();
+          }}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label="Check every"
+            value={form.intervalSeconds}
+            error={errorFor("intervalSeconds")}
+            onChange={(event) => {
+              set("intervalSeconds", event.target.value);
+            }}
+            options={intervalOptions(form.intervalSeconds)}
           />
           {form.type === "ssl" && (
             <TextField
@@ -394,73 +407,12 @@ export function MonitorForm({
         </div>
       </fieldset>
 
-      {http && (
-        <details className="flex flex-col gap-4">
-          <summary className="cursor-pointer text-lg font-semibold">Request details</summary>
-          <div className="mt-4 flex flex-col gap-4">
-            <FieldShell
-              label="Headers"
-              hint="One per line, such as Authorization: Bearer …"
-              error={errorFor("headers")}
-            >
-              {({ id, describedBy }) => (
-                <textarea
-                  id={id}
-                  aria-describedby={describedBy}
-                  aria-invalid={errorFor("headers") !== undefined}
-                  className="input min-h-20 font-[inherit]"
-                  spellCheck={false}
-                  value={form.headers}
-                  onChange={(event) => {
-                    set("headers", event.target.value);
-                  }}
-                  onBlur={touch("headers")}
-                />
-              )}
-            </FieldShell>
-            <FieldShell
-              label="Request body"
-              hint="Sent as is; leave empty for none."
-              error={errorFor("body")}
-            >
-              {({ id, describedBy }) => (
-                <textarea
-                  id={id}
-                  aria-describedby={describedBy}
-                  className="input min-h-20"
-                  spellCheck={false}
-                  value={form.body}
-                  onChange={(event) => {
-                    set("body", event.target.value);
-                  }}
-                />
-              )}
-            </FieldShell>
-            <CheckboxField
-              label="Follow redirects"
-              hint="Up to 5 hops, each one checked against the same safety rules."
-              checked={form.followRedirects}
-              onChange={(checked) => {
-                set("followRedirects", checked);
-              }}
-            />
-            <CheckboxField
-              label="Verify the TLS certificate"
-              checked={form.verifyTls}
-              onChange={(checked) => {
-                set("verifyTls", checked);
-              }}
-            />
-          </div>
-        </details>
-      )}
-
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 text-lg font-semibold">Who hears about it</legend>
         {channels.length === 0 ? (
           <p className="text-muted">
-            No channels yet. Add one under Channels to be told when this monitor fails; it will
-            still open incidents without one.
+            No one yet. <Link to="/channels">Add a channel</Link>, such as Telegram or email, to be
+            told when this monitor fails. It opens incidents either way.
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
@@ -500,6 +452,131 @@ export function MonitorForm({
           </ul>
         )}
       </fieldset>
+
+      <details
+        className="panel"
+        open={advancedOpen || advancedInvalid}
+        onToggle={(event) => {
+          setAdvancedOpen(event.currentTarget.open);
+        }}
+      >
+        <summary className="cursor-pointer px-4 py-3">
+          <span className="font-semibold">Advanced settings</span>
+          <span className="mt-0.5 block text-sm text-muted">
+            An incident opens after {form.failureThreshold || "–"} failed checks in a row.
+            {http && ` Expects status ${form.expectedStatusCodes || "–"}.`}
+          </span>
+        </summary>
+        <div className="flex flex-col gap-4 border-t border-line p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Failures before an incident"
+              type="number"
+              min={1}
+              max={100}
+              hint="More means fewer false alarms, but later alerts."
+              {...text("failureThreshold")}
+            />
+            <TextField
+              label="Successes before recovery"
+              type="number"
+              min={1}
+              max={100}
+              {...text("recoveryThreshold")}
+            />
+            <TextField
+              label="Timeout (ms)"
+              type="number"
+              min={1}
+              max={30000}
+              hint="Up to 30000, which is 30 seconds."
+              {...text("timeoutMs")}
+            />
+            <TextField
+              label="Slow above (ms)"
+              type="number"
+              min={1}
+              hint="Optional. Slower checks count as degraded."
+              {...text("degradedLatencyMs")}
+            />
+          </div>
+          {http && (
+            <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+              <SelectField
+                label="Method"
+                value={form.method}
+                onChange={(event) => {
+                  set("method", event.target.value as MonitorFormState["method"]);
+                }}
+                options={HTTP_METHODS.map((method) => ({ value: method, label: method }))}
+              />
+              <TextField
+                label="Expected status codes"
+                hint="Comma-separated, such as 200, 204."
+                inputMode="numeric"
+                {...text("expectedStatusCodes")}
+              />
+            </div>
+          )}
+          {http && (
+            <>
+              <FieldShell
+                label="Headers"
+                hint="One per line, such as Authorization: Bearer …"
+                error={errorFor("headers")}
+              >
+                {({ id, describedBy }) => (
+                  <textarea
+                    id={id}
+                    aria-describedby={describedBy}
+                    aria-invalid={errorFor("headers") !== undefined}
+                    className="input min-h-20 font-[inherit]"
+                    spellCheck={false}
+                    value={form.headers}
+                    onChange={(event) => {
+                      set("headers", event.target.value);
+                    }}
+                    onBlur={touch("headers")}
+                  />
+                )}
+              </FieldShell>
+              <FieldShell
+                label="Request body"
+                hint="Sent as is; leave empty for none."
+                error={errorFor("body")}
+              >
+                {({ id, describedBy }) => (
+                  <textarea
+                    id={id}
+                    aria-describedby={describedBy}
+                    className="input min-h-20"
+                    spellCheck={false}
+                    value={form.body}
+                    onChange={(event) => {
+                      set("body", event.target.value);
+                    }}
+                  />
+                )}
+              </FieldShell>
+              <CheckboxField
+                label="Follow redirects"
+                hint="Up to 5 hops, each one checked against the same safety rules."
+                checked={form.followRedirects}
+                onChange={(checked) => {
+                  set("followRedirects", checked);
+                }}
+              />
+              <CheckboxField
+                label="Verify the TLS certificate"
+                checked={form.verifyTls}
+                onChange={(checked) => {
+                  set("verifyTls", checked);
+                }}
+              />
+            </>
+          )}
+        </div>
+      </details>
 
       <div className="flex flex-col gap-3">
         {test.data !== undefined && <ProbeResult result={test.data} />}

@@ -80,7 +80,9 @@ export function StatusBadge({
   className?: string;
 }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 font-medium ${className}`}>
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 font-medium whitespace-nowrap ${className}`}
+    >
       <StatusGlyph tone={tone} />
       <span className={tone === "nodata" ? "text-muted" : "text-ink"}>{label}</span>
     </span>

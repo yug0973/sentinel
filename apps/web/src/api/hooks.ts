@@ -187,6 +187,27 @@ export function useOverview() {
   });
 }
 
+/** How many incidents are open, for the navigation: slower than the overview's own polling. */
+export function useOpenIncidentCount(): number {
+  const overview = useQuery({
+    queryKey: keys.overview,
+    queryFn: ({ signal }) => request("GET", "/overview", overviewSchema, { signal }),
+    select: (data) => data.openIncidents.length,
+    refetchInterval: DETAIL_POLL_MS,
+  });
+  return overview.data ?? 0;
+}
+
+/** One monitor's line of the overview: its last 24 hours in numbers. */
+export function useMonitorOverview(id: string) {
+  return useQuery({
+    queryKey: keys.overview,
+    queryFn: ({ signal }) => request("GET", "/overview", overviewSchema, { signal }),
+    select: (data) => data.monitors.find((entry) => entry.monitor.id === id) ?? null,
+    refetchInterval: DETAIL_POLL_MS,
+  });
+}
+
 export function useMonitor(id: string) {
   return useQuery({
     queryKey: keys.monitor(id),
