@@ -88,7 +88,9 @@ describe("status pages", () => {
     expect(response.json()).toMatchObject({
       slug: "shop-status",
       description: "",
+      url: "https://status.example.test/s/shop-status",
       customDomain: null,
+      dnsTarget: "status.example.test",
       published: false,
       showUptimePercentage: true,
       showLatency: false,

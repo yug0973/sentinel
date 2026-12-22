@@ -3,11 +3,19 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "package.json", "tsconfig.json", "tsconfig.build.json"],
+      "inputs": [
+        "src/**",
+        "public/**",
+        "index.html",
+        "vite.config.ts",
+        "package.json",
+        "tsconfig.json",
+        "tsconfig.build.json"
+      ],
       "outputs": ["dist/**"]
     },
     "typecheck": {
-      "inputs": ["src/**", "test/**", "*.ts", "package.json", "tsconfig.json"],
+      "inputs": ["src/**", "test/**", "e2e/**", "*.ts", "package.json", "tsconfig.json"],
       "outputs": []
     },
     "test": {

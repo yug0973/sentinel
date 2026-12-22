@@ -2,21 +2,10 @@
  * The API's pure building blocks: problem documents, cursors, password
  * hashing and session tokens.
  */
+import { problemSchema } from "@sentinel/contract";
 import { describe, expect, it } from "vitest";
-import {
-  decodeCursor,
-  encodeCursor,
-  pageOf,
-  pageQuerySchema,
-  timeIdCursorSchema,
-} from "../../src/pagination.js";
-import {
-  notFound,
-  Problem,
-  problemBody,
-  problemSchema,
-  PROBLEM_KINDS,
-} from "../../src/problems.js";
+import { decodeCursor, encodeCursor, pageOf, timeIdCursorSchema } from "../../src/pagination.js";
+import { notFound, Problem, problemBody, PROBLEM_KINDS } from "../../src/problems.js";
 import { RATE_LIMITS } from "../../src/rate-limit.js";
 import {
   hashPassword,
@@ -86,13 +75,6 @@ describe("cursors", () => {
     expect(pageOf(rows, 2, (row) => row)).toEqual({ items: [1, 2], nextCursor: encodeCursor(2) });
     expect(pageOf(rows, 3, (row) => row)).toEqual({ items: [1, 2, 3], nextCursor: null });
     expect(pageOf([], 3, (row) => row)).toEqual({ items: [], nextCursor: null });
-  });
-
-  it("bounds the page size", () => {
-    expect(pageQuerySchema.parse({})).toEqual({ limit: 50 });
-    expect(pageQuerySchema.parse({ limit: "100" }).limit).toBe(100);
-    expect(pageQuerySchema.safeParse({ limit: "101" }).success).toBe(false);
-    expect(pageQuerySchema.safeParse({ limit: "0" }).success).toBe(false);
   });
 });
 

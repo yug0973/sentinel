@@ -1,5 +1,6 @@
 /**
- * Accounts and sessions (§8.1).
+ * Accounts and sessions (§8.1): sign-up, sign-in, the account's settings,
+ * and the devices signed in, each of which can be signed out (§9.1).
  *
  * Login is limited to 5 attempts per 15 minutes per IP and, separately, per
  * email address: an IP limit alone leaves distributed credential stuffing
@@ -7,45 +8,27 @@
  * password is checked, so a correct guess after the limit still fails.
  */
 import { createHash } from "node:crypto";
-import { audit, sessions, users, type User } from "@sentinel/db";
+import { audit, sessions, users, type Session, type User } from "@sentinel/db";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
-import { requireAuth, type AppDeps } from "../context.js";
-import { Problem } from "../problems.js";
-import { enforceRateLimit, RATE_LIMITS } from "../rate-limit.js";
-import { emptySchema, responses } from "../schemas.js";
+import type { sessionSchema, userSchema } from "@sentinel/contract";
 import {
-  hashPassword,
-  MAX_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
-  verifyPassword,
-} from "../security.js";
+  changePasswordBodySchema,
+  emptySchema,
+  idParamsSchema,
+  listOf,
+  loginBodySchema,
+  registerBodySchema,
+  sessionSchema as sessionResourceSchema,
+  updateAccountBodySchema,
+  userResponseSchema,
+} from "@sentinel/contract";
+import type { z } from "zod";
+import { requireAuth, type AppDeps } from "../context.js";
+import { notFound, Problem } from "../problems.js";
+import { enforceRateLimit, RATE_LIMITS } from "../rate-limit.js";
+import { responses } from "../schemas.js";
+import { hashPassword, verifyPassword } from "../security.js";
 import { clearSessionCookie, startSession } from "../session.js";
-
-const emailSchema = z
-  .email({ error: "must be an email address" })
-  .max(254)
-  .transform((value) => value.toLowerCase());
-
-const newPasswordSchema = z
-  .string()
-  .min(MIN_PASSWORD_LENGTH, { error: `must be at least ${String(MIN_PASSWORD_LENGTH)} characters` })
-  .max(MAX_PASSWORD_LENGTH);
-
-/** Any non-empty string: rules for new passwords must not lock out old ones. */
-const existingPasswordSchema = z.string().min(1).max(MAX_PASSWORD_LENGTH);
-
-export const userSchema = z
-  .object({
-    id: z.uuid(),
-    email: z.string(),
-    timezone: z.string(),
-    emailVerifiedAt: z.date().nullable(),
-    createdAt: z.date(),
-  })
-  .meta({ id: "User" });
-
-const userResponseSchema = z.object({ user: userSchema });
 
 export function toUser(user: User): z.infer<typeof userSchema> {
   return {
@@ -54,6 +37,18 @@ export function toUser(user: User): z.infer<typeof userSchema> {
     timezone: user.timezone,
     emailVerifiedAt: user.emailVerifiedAt,
     createdAt: user.createdAt,
+  };
+}
+
+function toSession(session: Session, currentId: string): z.infer<typeof sessionSchema> {
+  return {
+    id: session.id,
+    current: session.id === currentId,
+    userAgent: session.userAgent,
+    ip: session.ip,
+    createdAt: session.createdAt,
+    lastUsedAt: session.lastUsedAt,
+    expiresAt: session.expiresAt,
   };
 }
 
@@ -74,7 +69,7 @@ export function authRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["auth"],
           summary: "Create an account and sign in",
           ...noAuth,
-          body: z.object({ email: emailSchema, password: newPasswordSchema }),
+          body: registerBodySchema,
           response: responses({ 201: userResponseSchema }),
         },
       },
@@ -108,7 +103,7 @@ export function authRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["auth"],
           summary: "Sign in; sets the session cookie",
           ...noAuth,
-          body: z.object({ email: emailSchema, password: existingPasswordSchema }),
+          body: loginBodySchema,
           response: responses({ 200: userResponseSchema }),
         },
       },
@@ -179,16 +174,73 @@ export function authRoutes(deps: AppDeps): FastifyPluginCallbackZod {
       (request) => ({ user: toUser(requireAuth(request).user) }),
     );
 
+    app.patch(
+      "/auth/me",
+      {
+        schema: {
+          tags: ["auth"],
+          summary: "Update account settings",
+          body: updateAccountBodySchema,
+          response: responses({ 200: userResponseSchema }),
+        },
+      },
+      async (request) => {
+        const { user } = requireAuth(request);
+        const updated = await users.updateTimezone(db, user.id, request.body.timezone);
+        if (updated === null) throw notFound("user");
+        return { user: toUser(updated) };
+      },
+    );
+
+    app.get(
+      "/auth/sessions",
+      {
+        schema: {
+          tags: ["auth"],
+          summary: "List the devices signed in to this account",
+          response: responses({ 200: listOf(sessionResourceSchema) }),
+        },
+      },
+      async (request) => {
+        const { user, session } = requireAuth(request);
+        const rows = await sessions.listSessionsForUser(db, user.id, deps.now());
+        return { items: rows.map((row) => toSession(row, session.id)) };
+      },
+    );
+
+    app.delete(
+      "/auth/sessions/:id",
+      {
+        schema: {
+          tags: ["auth"],
+          summary: "Sign out a device; revoking the current session also signs this one out",
+          params: idParamsSchema,
+          response: responses({ 204: emptySchema }),
+        },
+      },
+      async (request, reply) => {
+        const { user, session } = requireAuth(request);
+        const revoked = await sessions.deleteSessionForUser(db, user.id, request.params.id);
+        if (!revoked) throw notFound("session");
+        await audit.recordAudit(db, {
+          userId: user.id,
+          action: "auth.session_revoked",
+          entityType: "session",
+          entityId: request.params.id,
+          ip: request.ip,
+        });
+        if (request.params.id === session.id) clearSessionCookie(deps, reply);
+        return reply.code(204).send(null);
+      },
+    );
+
     app.post(
       "/auth/password",
       {
         schema: {
           tags: ["auth"],
           summary: "Change the password; signs out every other session",
-          body: z.object({
-            currentPassword: existingPasswordSchema,
-            newPassword: newPasswordSchema,
-          }),
+          body: changePasswordBodySchema,
           response: responses({ 204: emptySchema }),
         },
       },

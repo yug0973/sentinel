@@ -8,87 +8,27 @@
  * A test send is queued for the notifier, the only process that may decrypt a
  * config. Its outcome appears on the channel as lastTestedAt/lastTestError.
  */
-import {
-  CHANNEL_TYPES,
-  emailConfigSchema,
-  incomingWebhookConfigSchema,
-  quietHoursSchema,
-  telegramConfigSchema,
-  webhookConfigSchema,
-} from "@sentinel/core";
 import { audit, channels, deliveries, type Channel } from "@sentinel/db";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
-import { z } from "zod";
-import { requireAuth, type AppDeps } from "../context.js";
-import { decodeCursor, pageOf, pageQuerySchema, timeIdCursorSchema } from "../pagination.js";
-import { notFound } from "../problems.js";
-import { enforceRateLimit, RATE_LIMITS } from "../rate-limit.js";
 import {
-  compact,
+  channelSchema,
+  channelTestResponseSchema,
+  createChannelBodySchema,
+  deliverySchema,
   emptySchema,
   idParamsSchema,
   listOf,
   pageOf as pageSchemaOf,
-  responses,
-} from "../schemas.js";
-import { deliverySchema, toDelivery } from "./incidents.js";
-
-const channelConfigInputSchema = z
-  .discriminatedUnion("type", [
-    z.object({ type: z.literal("telegram"), config: telegramConfigSchema }),
-    z.object({ type: z.literal("email"), config: emailConfigSchema }),
-    z.object({ type: z.literal("webhook"), config: webhookConfigSchema }),
-    z.object({ type: z.literal("slack"), config: incomingWebhookConfigSchema }),
-    z.object({ type: z.literal("discord"), config: incomingWebhookConfigSchema }),
-  ])
-  .meta({ id: "ChannelConfigInput" });
-
-const optionsFields = {
-  name: z.string().trim().min(1).max(100),
-  enabled: z.boolean(),
-  quietHours: quietHoursSchema
-    .nullable()
-    .describe("Hold non-critical notifications during these local hours; null to disable."),
-  escalationIntervalMinutes: z.int().min(1).max(1440),
-  maxEscalations: z.int().min(0).max(50),
-};
-
-const createChannelSchema = z.object({
-  name: optionsFields.name,
-  channel: channelConfigInputSchema,
-  enabled: optionsFields.enabled.default(true),
-  quietHours: optionsFields.quietHours.default(null),
-  escalationIntervalMinutes: optionsFields.escalationIntervalMinutes.default(30),
-  maxEscalations: optionsFields.maxEscalations.default(3),
-});
-
-const patchChannelSchema = z
-  .object(optionsFields)
-  .partial()
-  .extend({
-    channel: channelConfigInputSchema
-      .optional()
-      .describe("A replacement config. Resets verification until the next successful test."),
-  });
-
-export const channelSchema = z
-  .object({
-    id: z.uuid(),
-    type: z.enum(CHANNEL_TYPES),
-    name: z.string(),
-    config: z
-      .record(z.string(), z.string())
-      .describe("Masked: tokens show their last four characters, URLs only their origin."),
-    enabled: z.boolean(),
-    quietHours: quietHoursSchema.nullable(),
-    escalationIntervalMinutes: z.int(),
-    maxEscalations: z.int(),
-    verifiedAt: z.date().nullable(),
-    lastTestedAt: z.date().nullable(),
-    lastTestError: z.string().nullable(),
-    createdAt: z.date(),
-  })
-  .meta({ id: "Channel" });
+  pageQuerySchema,
+  patchChannelBodySchema,
+} from "@sentinel/contract";
+import type { z } from "zod";
+import { requireAuth, type AppDeps } from "../context.js";
+import { decodeCursor, pageOf, timeIdCursorSchema } from "../pagination.js";
+import { notFound } from "../problems.js";
+import { enforceRateLimit, RATE_LIMITS } from "../rate-limit.js";
+import { compact, responses } from "../schemas.js";
+import { toDelivery } from "./incidents.js";
 
 function toChannel(channel: Channel): z.infer<typeof channelSchema> {
   return {
@@ -139,7 +79,7 @@ export function channelRoutes(deps: AppDeps): FastifyPluginCallbackZod {
         schema: {
           tags: ["channels"],
           summary: "Create a notification channel",
-          body: createChannelSchema,
+          body: createChannelBodySchema,
           response: responses({ 201: channelSchema }),
         },
       },
@@ -160,7 +100,7 @@ export function channelRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           tags: ["channels"],
           summary: "Change a channel's options or replace its config",
           params: idParamsSchema,
-          body: patchChannelSchema,
+          body: patchChannelBodySchema,
           response: responses({ 200: channelSchema }),
         },
       },
@@ -212,7 +152,7 @@ export function channelRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           description:
             "Queues one test message. The outcome appears on the channel as `lastTestedAt` (at or after `requestedAt`) and `lastTestError`.",
           params: idParamsSchema,
-          response: responses({ 202: z.object({ requestedAt: z.date() }) }),
+          response: responses({ 202: channelTestResponseSchema }),
         },
       },
       async (request, reply) => {

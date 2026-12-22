@@ -37,6 +37,7 @@ export const RATE_LIMITS = {
   register: { name: "register-ip", limit: 10, windowMs: 60 * 60_000 },
   passwordChange: { name: "password-change", limit: 5, windowMs: 15 * 60_000 },
   checkNow: { name: "check-now", limit: 6, windowMs: 60_000 },
+  probeTest: { name: "probe-test", limit: 10, windowMs: 60_000 },
   channelTest: { name: "channel-test", limit: 5, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitRule>;
 

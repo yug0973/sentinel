@@ -6,7 +6,7 @@
  * escapes a route is a bug: it is logged with its stack and answered as an
  * opaque 500 whose detail never echoes the internal message.
  */
-import { z } from "zod";
+import type { Problem as ProblemDocument } from "@sentinel/contract";
 
 export const PROBLEM_CONTENT_TYPE = "application/problem+json";
 
@@ -66,23 +66,7 @@ export function notFound(what: string): Problem {
   return new Problem("not_found", `No ${what} with that id exists in your account.`);
 }
 
-export const problemSchema = z
-  .object({
-    type: z.string(),
-    title: z.string(),
-    status: z.int(),
-    detail: z.string(),
-    instance: z.string(),
-    errors: z
-      .array(z.object({ path: z.string(), message: z.string() }))
-      .optional()
-      .describe("Present on validation problems: one entry per invalid field."),
-  })
-  .meta({ id: "Problem" });
-
-export type ProblemBody = z.infer<typeof problemSchema>;
-
-export function problemBody(problem: Problem, instance: string): ProblemBody {
+export function problemBody(problem: Problem, instance: string): ProblemDocument {
   return {
     type: `${TYPE_BASE}${problem.kind.replaceAll("_", "-")}`,
     title: problem.title,

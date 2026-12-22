@@ -195,7 +195,11 @@ describe("OpenAPI", () => {
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/logout",
         "GET /api/v1/auth/me",
+        "PATCH /api/v1/auth/me",
         "POST /api/v1/auth/password",
+        "GET /api/v1/auth/sessions",
+        "DELETE /api/v1/auth/sessions/{id}",
+        "GET /api/v1/overview",
         "GET /api/v1/projects",
         "POST /api/v1/projects",
         "PATCH /api/v1/projects/{id}",
@@ -211,6 +215,9 @@ describe("OpenAPI", () => {
         "GET /api/v1/monitors/{id}/results",
         "GET /api/v1/monitors/{id}/uptime",
         "GET /api/v1/monitors/{id}/incidents",
+        "GET /api/v1/monitors/{id}/latency",
+        "GET /api/v1/monitors/{id}/daily",
+        "POST /api/v1/monitors/test",
         "GET /api/v1/incidents",
         "GET /api/v1/incidents/{id}",
         "POST /api/v1/incidents/{id}/acknowledge",
@@ -236,6 +243,18 @@ describe("OpenAPI", () => {
     expect(Object.keys(document.components?.schemas ?? {})).toEqual(
       expect.arrayContaining(["Problem", "Monitor", "Incident", "Channel", "StatusPage", "User"]),
     );
+    // Timestamps are documented as the strings on the wire, in responses and requests alike.
+    const dateTime = { type: "string", format: "date-time" };
+    expect(document.components?.schemas?.["Monitor"]).toMatchObject({
+      properties: { createdAt: dateTime },
+    });
+    expect(document.paths?.["/api/v1/monitors/{id}/pause"]).toMatchObject({
+      post: {
+        requestBody: {
+          content: { "application/json": { schema: { properties: { until: dateTime } } } },
+        },
+      },
+    });
     // Sign-up and sign-in are the only operations open without a session.
     const open = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
       Object.entries(item ?? {})

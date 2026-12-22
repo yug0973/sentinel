@@ -9,6 +9,16 @@
       "@sentinel/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./domain": {
+      "@sentinel/source": "./src/domain.ts",
+      "types": "./dist/domain.d.ts",
+      "default": "./dist/domain.js"
+    },
+    "./channels": {
+      "@sentinel/source": "./src/channels.ts",
+      "types": "./dist/channels.d.ts",
+      "default": "./dist/channels.js"
     }
   },
   "files": [

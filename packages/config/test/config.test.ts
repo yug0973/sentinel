@@ -54,6 +54,7 @@ describe("parseConfig", () => {
       redis: { url: "redis://localhost:6379" },
       session: { secret: SESSION_SECRET },
       http: { trustProxyHops: 0 },
+      probe: { allowCidrs: [] },
       urls: { public: "http://localhost:3000", status: "http://localhost:3000/s" },
       email: { resendApiKey: null, from: null },
       dispatcher: { batchSize: 200, tickMs: 1000 },
@@ -189,6 +190,14 @@ describe("parseConfig", () => {
       });
       expect(issues.get("PUBLIC_BASE_URL")).toContain("https");
       expect(issues.get("STATUS_BASE_URL")).toContain("https");
+    });
+
+    it("refuses SSRF exemptions for the API's test probes", () => {
+      const issues = issuesOf({ ...productionEnv(), PROBE_ALLOW_CIDRS: "10.0.0.0/8" });
+      expect(issues.get("PROBE_ALLOW_CIDRS")).toContain("must be unset when NODE_ENV=production");
+      expect(
+        parseConfig({ ...validEnv(), PROBE_ALLOW_CIDRS: "10.0.0.0/8" }).probe.allowCidrs,
+      ).toEqual(["10.0.0.0/8"]);
     });
   });
 

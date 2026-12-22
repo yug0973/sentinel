@@ -1,0 +1,32 @@
+{
+  "name": "@sentinel/contract",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The HTTP API's wire format as Zod schemas, shared by the API and the dashboard. Browser-safe: no Node imports.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@sentinel/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sentinel/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}
