@@ -30,7 +30,6 @@ async function main(): Promise<void> {
         applied: report.applied.length,
         alreadyApplied: report.alreadyApplied.length,
         partitionsCreated: partitions.created,
-        partitionsDropped: partitions.dropped,
       },
       "database is up to date",
     );

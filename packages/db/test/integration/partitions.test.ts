@@ -51,10 +51,9 @@ describe("check_results partition maintenance", () => {
     expect(report.created).toContain(
       partitionName(new Date(future.getTime() + PARTITION_LOOKAHEAD_DAYS * DAY_MS)),
     );
-    // Everything older than seven days before `future` is gone.
+    // Nothing is dropped here: that is the daily rollup's job, once a day is rolled up.
     const remaining = await listCheckResultPartitions(database.db);
-    const cutoff = utcDay(new Date(future.getTime() - 7 * DAY_MS));
-    expect(remaining.every((partition) => partition.day >= cutoff)).toBe(true);
+    expect(remaining.map((partition) => partition.day)).toContain(utcDay(new Date()));
   });
 
   it("is idempotent", async () => {

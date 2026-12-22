@@ -7,8 +7,6 @@ export const PARTITION_LOOKAHEAD_DAYS = 7;
 /** Raw check results are kept for 7 days; older history lives in rollups (§7.3). */
 export const RAW_RETENTION_DAYS = 7;
 
-const DAY_MS = 86_400_000;
-
 /** The UTC calendar day of an instant, as YYYY-MM-DD. */
 export function utcDay(instant: Date): string {
   return instant.toISOString().slice(0, 10);
@@ -60,23 +58,20 @@ export async function listCheckResultPartitions(db: Executor): Promise<CheckResu
 
 export interface MaintenanceReport {
   readonly created: readonly string[];
-  readonly dropped: readonly string[];
 }
 
 /**
  * The periodic job: keep today through PARTITION_LOOKAHEAD_DAYS ahead in
- * place and drop raw partitions past retention. Idempotent and safe to run
- * from any number of processes concurrently (the SQL functions serialise on
- * an advisory lock).
+ * place. Idempotent and safe to run from any number of processes
+ * concurrently (the SQL function serialises on an advisory lock).
+ *
+ * Dropping expired partitions belongs to the daily rollup (rollups.ts),
+ * which drops a day only after rolling it up.
  */
 export async function maintainCheckResultPartitions(
   db: Executor,
   now: Date = new Date(),
 ): Promise<MaintenanceReport> {
   const created = await ensureCheckResultPartitions(db, now, PARTITION_LOOKAHEAD_DAYS + 1);
-  const dropped = await dropCheckResultPartitionsBefore(
-    db,
-    new Date(now.getTime() - RAW_RETENTION_DAYS * DAY_MS),
-  );
-  return { created, dropped };
+  return { created };
 }
