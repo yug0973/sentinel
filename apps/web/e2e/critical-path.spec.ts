@@ -1,13 +1,17 @@
 /**
  * Phase 7's acceptance path, entirely through the UI: create a monitor,
  * watch it go down, acknowledge the incident, watch it recover. Every screen
- * visited is checked with axe against WCAG 2.1 A and AA.
+ * visited is checked with axe against WCAG 2.1 A and AA. Alongside, the
+ * public status page showing the monitor reports the outage and the
+ * recovery (§11.4).
  */
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const PROBE_TARGET = "http://localhost:8080";
+/** The API serves public status pages itself, at /s/:slug. */
+const STATUS_BASE = "http://localhost:3000/s";
 /** The worker reaches the probe target over loopback, as PROBE_ALLOW_CIDRS permits. */
 const MONITOR_URL = "http://127.0.0.1:8080/";
 /** Checks run every 30 s; detection and recovery each take two in a row, then a poll. */
@@ -24,6 +28,12 @@ async function expectAccessible(page: Page, screen: string): Promise<void> {
   expect(summary, `axe violations on ${screen}`).toEqual([]);
 }
 
+async function publicPage(request: APIRequestContext, slug: string): Promise<string> {
+  const response = await request.get(`${STATUS_BASE}/${slug}`);
+  expect(response.status()).toBe(200);
+  return response.text();
+}
+
 async function setProbeTarget(request: APIRequestContext, status: number): Promise<void> {
   const response = await request.put(`${PROBE_TARGET}/__control`, {
     data: { mode: "respond", status, delayMs: 0 },
@@ -38,6 +48,7 @@ test.afterEach(async ({ request }) => {
 test("a monitor is created, goes down, is acknowledged and recovers", async ({ page, request }) => {
   const run = randomBytes(4).toString("hex");
   const monitorName = `Checkout ${run}`;
+  const statusSlug = `e2e-${run}`;
   await setProbeTarget(request, 200);
 
   await test.step("register", async () => {
@@ -66,6 +77,24 @@ test("a monitor is created, goes down, is acknowledged and recovers", async ({ p
     await expect(page.getByRole("heading", { name: monitorName })).toBeVisible();
   });
 
+  await test.step("publish a status page showing it", async () => {
+    // Through the API with the browser's session; the status pages screen has its own checks.
+    const monitorId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+    const monitor = await page.request.get(`/api/v1/monitors/${monitorId}`);
+    expect(monitor.ok()).toBe(true);
+    const { projectId } = (await monitor.json()) as { projectId: string };
+    const created = await page.request.post("/api/v1/status-pages", {
+      data: {
+        projectId,
+        slug: statusSlug,
+        title: `E2E ${run}`,
+        published: true,
+        monitors: [{ monitorId, displayName: monitorName }],
+      },
+    });
+    expect(created.status()).toBe(201);
+  });
+
   await test.step("see it come up", async () => {
     await expect(page.getByRole("main").getByText("Up", { exact: true }).first()).toBeVisible({
       timeout: STATE_CHANGE_TIMEOUT,
@@ -82,6 +111,9 @@ test("a monitor is created, goes down, is acknowledged and recovers", async ({ p
     });
     await expect(pinned).toContainText("status 500");
     await expectAccessible(page, "overview, incident open");
+    const html = await publicPage(request, statusSlug);
+    expect(html).toContain("Major outage");
+    expect(html).toContain(`${monitorName}: outage`);
   });
 
   await test.step("acknowledge it", async () => {
@@ -101,6 +133,10 @@ test("a monitor is created, goes down, is acknowledged and recovers", async ({ p
     });
     await page.getByRole("link", { name: "Overview" }).click();
     await expect(page.getByRole("region", { name: "Open incidents" })).toHaveCount(0);
+    const html = await publicPage(request, statusSlug);
+    expect(html).toContain("All systems operational");
+    expect(html).toContain("Past incidents");
+    expect(html).toContain(`${monitorName}: outage`);
   });
 });
 
