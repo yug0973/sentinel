@@ -1,16 +1,19 @@
 /**
- * The overview (§9.1 "/"): the verdict in one line, open incidents pinned
- * under it, then every monitor, grouped by project and worst first, with its
- * status, last 24 hours, uptime, p95 and last check. Refreshes every 15 seconds.
+ * The overview (§9.1 "/"): the verdict over the last 24 hours of checks, open
+ * incidents pinned under it, then every monitor, grouped by project and worst
+ * first, as cards or a compact list. Refreshes every 15 seconds.
  */
 import type { Monitor, Overview, OverviewMonitor } from "@sentinel/contract";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useAcknowledge, useOverview } from "../api/hooks.js";
 import { useUser, type FocusSearchState } from "../components/AppShell.js";
+import { FleetPanel } from "../components/FleetPanel.js";
+import { LatencyTrace } from "../components/LatencyTrace.js";
 import { EmptyState, LoadError, Loading, PageHeader, useToast } from "../components/Feedback.js";
 import { MonitorStatusBadge, StatusGlyph, monitorTone, type Tone } from "../components/Status.js";
 import { UptimeStrip } from "../components/UptimeStrip.js";
+import { useOverviewLayout, type OverviewLayout } from "../lib/layout.js";
 import { useNow } from "../lib/now.js";
 import {
   formatAgo,
@@ -36,10 +39,12 @@ function PinnedIncident({
   const { incident, monitor } = entry;
   const ageSeconds = (now - incident.startedAt.getTime()) / 1000;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-      <StatusGlyph tone={incident.severity === "down" ? "down" : "degraded"} size={16} />
+    <li
+      className={`panel flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 ${incident.severity === "down" ? "alert-down" : "alert-degraded"}`}
+    >
+      <StatusGlyph tone={incident.severity === "down" ? "down" : "degraded"} size={18} />
       <div className="min-w-0 flex-1">
-        <Link to={`/incidents/${incident.id}`} className="font-semibold hover:underline">
+        <Link to={`/incidents/${incident.id}`} className="text-lg font-semibold hover:underline">
           {monitor.name} is {incident.severity === "down" ? "down" : "degraded"}
         </Link>
         <p className="text-sm text-muted">
@@ -161,6 +166,65 @@ function MonitorRow({ entry, timeZone }: { entry: OverviewMonitor; timeZone: str
   );
 }
 
+/** Status, uptime, the day's latency and its hours. The whole card opens the monitor. */
+function MonitorCard({ entry, timeZone }: { entry: OverviewMonitor; timeZone: string }) {
+  const { monitor, lastCheck } = entry;
+  const buckets = entry.hours.map((hour) => ({ ...hour, start: hour.hour }));
+  return (
+    <li className="monitor-card panel relative flex min-w-0 flex-col p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <Link
+            to={`/monitors/${monitor.id}`}
+            className="row-link text-lg leading-snug font-semibold break-words after:absolute after:inset-0 after:rounded-2xl"
+          >
+            {monitor.name}
+          </Link>
+          <p className="truncate text-sm text-muted" title={monitor.target}>
+            {formatTarget(monitor.target)}
+          </p>
+        </div>
+        <MonitorStatusBadge monitor={monitor} className="mt-0.5 text-sm" />
+      </div>
+      <div className="mt-5 mb-4 grid grid-cols-[auto_1fr] items-end gap-x-6">
+        <p className="num">
+          <span className="block text-2xl leading-none font-semibold tracking-[-0.02em]">
+            {formatUptime(entry.uptime24h)}
+          </span>
+          <span className="mt-1.5 block text-sm text-muted">uptime 24 h</span>
+        </p>
+        <LatencyTrace values={entry.hours.map((hour) => hour.p95Ms)} />
+      </div>
+      <div className="relative z-10 mt-auto">
+        <UptimeStrip
+          buckets={buckets}
+          unit="hours"
+          height="h-5"
+          labelFor={(bucket) => formatTime(bucket.start, timeZone)}
+        />
+      </div>
+      <p className="num mt-3 flex justify-between gap-4 text-sm text-muted">
+        <span>p95 {formatMs(entry.p95Ms24h)}</span>
+        {lastCheck === null ? (
+          <span>Not checked yet</span>
+        ) : (
+          <time
+            dateTime={lastCheck.executedAt.toISOString()}
+            title={formatTime(lastCheck.executedAt, timeZone)}
+          >
+            Checked {formatAgo(lastCheck.executedAt)}
+          </time>
+        )}
+      </p>
+    </li>
+  );
+}
+
+const LAYOUTS: readonly { value: OverviewLayout; label: string }[] = [
+  { value: "cards", label: "Cards" },
+  { value: "list", label: "List" },
+];
+
 export function matchesSearch(entry: OverviewMonitor, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (needle === "") return true;
@@ -174,6 +238,7 @@ export function OverviewPage() {
   const overview = useOverview();
   const location = useLocation();
   const [query, setQuery] = useState("");
+  const [layout, setLayout] = useOverviewLayout();
   const search = useRef<HTMLInputElement>(null);
   const focusRequest = (location.state as FocusSearchState | null)?.focusSearch;
 
@@ -206,24 +271,20 @@ export function OverviewPage() {
 
   const { monitors, openIncidents } = overview.data;
   const { tone, text } = verdict(monitors.map((entry) => entry.monitor));
-  const summary =
-    monitors.length === 0 ? undefined : (
-      <span className="flex items-center gap-2 text-lg text-ink">
-        <StatusGlyph tone={tone} size={14} />
-        {text}
-      </span>
-    );
-
   return (
     <>
-      <PageHeader title="Overview" description={summary} actions={newMonitor} />
+      <PageHeader title="Overview" actions={newMonitor} />
+
+      {monitors.length > 0 && (
+        <FleetPanel monitors={monitors} tone={tone} text={text} timeZone={user.timezone} />
+      )}
 
       {openIncidents.length > 0 && (
         <section aria-labelledby="open-incidents" className="mb-8">
-          <h2 id="open-incidents" className="mb-2 font-semibold">
+          <h2 id="open-incidents" className="mb-3 text-lg font-semibold">
             Open incidents
           </h2>
-          <ul className="panel divide-y divide-line border-down">
+          <ul className={`grid gap-3 ${openIncidents.length > 1 ? "xl:grid-cols-2" : ""}`}>
             {openIncidents.map((entry) => (
               <PinnedIncident key={entry.incident.id} entry={entry} timeZone={user.timezone} />
             ))}
@@ -238,7 +299,7 @@ export function OverviewPage() {
         </EmptyState>
       ) : (
         <>
-          <div className="mb-4 max-w-sm">
+          <div className="mb-6 flex flex-wrap items-center gap-3">
             <label htmlFor="monitor-search" className="sr-only">
               Search monitors
             </label>
@@ -246,39 +307,61 @@ export function OverviewPage() {
               id="monitor-search"
               ref={search}
               type="search"
-              className="input"
+              className="input max-w-sm flex-1 bg-surface"
               placeholder="Search by name, URL or project"
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
               }}
             />
+            <div role="group" aria-label="Monitor layout" className="segmented ml-auto">
+              {LAYOUTS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={option.value === layout}
+                  onClick={() => {
+                    setLayout(option.value);
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
           {groups.length === 0 && (
             <p className="text-muted">No monitor matches “{query}”. Try part of its name or URL.</p>
           )}
           {groups.map(([projectId, group]) => (
             <section key={projectId} aria-labelledby={`project-${projectId}`} className="mb-8">
-              <h2 id={`project-${projectId}`} className="mb-2 font-semibold">
+              <h2 id={`project-${projectId}`} className="mb-3 text-lg font-semibold">
                 {group.name}
               </h2>
-              <div className="panel overflow-hidden">
-                <div
-                  aria-hidden="true"
-                  className={`hidden gap-x-6 border-b border-line px-4 py-2 text-sm text-muted lg:grid ${COLUMNS}`}
-                >
-                  <span>Monitor</span>
-                  <span>Last 24 hours</span>
-                  <span>Uptime 24 h</span>
-                  <span>p95 latency</span>
-                  <span>Checked</span>
-                </div>
-                <ul className="divide-y divide-line">
+              {layout === "cards" ? (
+                <ul className="grid gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
                   {group.monitors.map((entry) => (
-                    <MonitorRow key={entry.monitor.id} entry={entry} timeZone={user.timezone} />
+                    <MonitorCard key={entry.monitor.id} entry={entry} timeZone={user.timezone} />
                   ))}
                 </ul>
-              </div>
+              ) : (
+                <div className="panel overflow-hidden">
+                  <div
+                    aria-hidden="true"
+                    className={`hidden gap-x-6 border-b border-line px-4 py-2 text-sm text-muted lg:grid ${COLUMNS}`}
+                  >
+                    <span>Monitor</span>
+                    <span>Last 24 hours</span>
+                    <span>Uptime 24 h</span>
+                    <span>p95 latency</span>
+                    <span>Checked</span>
+                  </div>
+                  <ul className="divide-y divide-line">
+                    {group.monitors.map((entry) => (
+                      <MonitorRow key={entry.monitor.id} entry={entry} timeZone={user.timezone} />
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           ))}
         </>

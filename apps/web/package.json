@@ -13,6 +13,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@sentinel/contract": "workspace:*",
     "@sentinel/core": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
