@@ -75,3 +75,50 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  e2e:
+    name: end-to-end (dashboard)
+    # The critical path waits on real check intervals, so it runs on main, not every PR.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Start Postgres, Redis and the probe target
+        run: docker compose up -d --wait
+
+      - name: Install Playwright's Chromium
+        run: pnpm --filter @sentinel/web exec playwright install --with-deps chromium
+
+      - name: Build the dashboard
+        run: pnpm turbo run build --filter=@sentinel/web...
+
+      # Playwright starts the API, dispatcher, worker and dashboard itself (playwright.config.ts).
+      - name: Critical path, axe and Lighthouse
+        run: pnpm --filter @sentinel/web test:e2e --project=chromium
+
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
