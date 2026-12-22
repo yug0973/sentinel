@@ -192,8 +192,21 @@ export class StreamConsumer<T> {
    * Blocks up to `blockMs` for at most `count` new messages. Messages whose
    * payload fails the schema can never succeed: they are dead-lettered at
    * once and not returned.
+   *
+   * If the group is gone (Redis restarted without its data), it is recreated
+   * and nothing is returned; the next read finds whatever was enqueued since.
    */
   async read(count: number): Promise<Delivery<T>[]> {
+    try {
+      return await this.readNew(count);
+    } catch (error) {
+      if (!isMissingGroup(error)) throw error;
+      await this.ensureGroup();
+      return [];
+    }
+  }
+
+  private async readNew(count: number): Promise<Delivery<T>[]> {
     const raw = await this.blocking.call(
       "xreadgroup",
       "GROUP",
@@ -317,6 +330,11 @@ export class StreamConsumer<T> {
     }
     return valid;
   }
+}
+
+/** Redis's reply when the stream or its consumer group does not exist. */
+function isMissingGroup(error: unknown): boolean {
+  return error instanceof Error && error.message.startsWith("NOGROUP");
 }
 
 function parsePayload<T>(
