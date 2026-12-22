@@ -13,6 +13,7 @@
 import { randomUUID } from "node:crypto";
 import cookie from "@fastify/cookie";
 import swagger from "@fastify/swagger";
+import { health } from "@sentinel/db";
 import { checkReadiness, renderMetrics } from "@sentinel/observability";
 import Fastify, {
   LogController,
@@ -51,6 +52,7 @@ import { projectRoutes } from "./routes/projects.js";
 import { publicStatusRoutes } from "./routes/public-status.js";
 import { statusPageRoutes } from "./routes/status-pages.js";
 import { resolveSession, SESSION_COOKIE } from "./session.js";
+import { assessPipeline } from "./pipeline-health.js";
 import { wantsDashboard } from "./web-app.js";
 
 export type { AppDeps, ApiSettings } from "./context.js";
@@ -240,6 +242,14 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       READINESS_TIMEOUT_MS,
     );
     return reply.code(report.ready ? 200 : 503).send(report);
+  });
+  app.get("/health/pipeline", { schema: { hide: true } }, async (_request, reply) => {
+    const now = deps.now();
+    const report = assessPipeline(await health.pipelineActivity(deps.database.db, now), now);
+    return reply
+      .code(report.status === "stale" ? 503 : 200)
+      .header("cache-control", "no-store")
+      .send(report);
   });
   app.get("/metrics", { schema: { hide: true } }, async (_request, reply) => {
     const rendered = await renderMetrics(metrics.registry);
