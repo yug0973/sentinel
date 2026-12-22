@@ -17,6 +17,7 @@ import {
 import { Redis } from "ioredis";
 import { buildApp } from "./app.js";
 import { RateLimiter } from "./rate-limit.js";
+import { loadWebApp } from "./web-app.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -47,6 +48,13 @@ async function main(): Promise<void> {
     logger.warn("PUBLIC_BASE_URL is plain http; session cookies are not marked secure");
   }
 
+  const web = config.web.distDir === null ? null : await loadWebApp(config.web.distDir);
+  if (web !== null)
+    logger.info(
+      { distDir: config.web.distDir, files: web.paths.length + 1 },
+      "serving the dashboard",
+    );
+
   const app = await buildApp({
     database,
     redis,
@@ -57,6 +65,7 @@ async function main(): Promise<void> {
     probeJobs: new StreamProducer(redis, PROBE_JOBS.stream, probeJobSchema),
     notifications: new StreamProducer(redis, NOTIFICATIONS.stream, notifierMessageSchema),
     probe: createProbeEnvironment({ allowCidrs: config.probe.allowCidrs }),
+    web,
     settings: {
       sessionSecret: config.session.secret,
       secureCookies,

@@ -126,6 +126,12 @@ export const envSchema = z
     /** The API probes too: the dashboard's "test this check" runs before a monitor is saved. */
     PROBE_ALLOW_CIDRS: probeAllowCidrs,
 
+    /**
+     * The built dashboard (apps/web/dist). When set, the API serves it on its
+     * own origin; unset in development, where Vite serves it.
+     */
+    WEB_DIST_DIR: z.string().min(1).optional(),
+
     ...pipelineFields,
   })
   .superRefine((env, ctx) => {
@@ -162,6 +168,7 @@ export const envSchema = z
     probe: { allowCidrs: env.PROBE_ALLOW_CIDRS },
     encryption: { key: env.ENCRYPTION_KEY },
     urls: { public: env.PUBLIC_BASE_URL, status: env.STATUS_BASE_URL },
+    web: { distDir: env.WEB_DIST_DIR ?? null },
     email: {
       resendApiKey: env.RESEND_API_KEY ?? null,
       from: env.EMAIL_FROM ?? null,

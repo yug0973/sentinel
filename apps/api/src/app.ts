@@ -51,6 +51,7 @@ import { projectRoutes } from "./routes/projects.js";
 import { publicStatusRoutes } from "./routes/public-status.js";
 import { statusPageRoutes } from "./routes/status-pages.js";
 import { resolveSession, SESSION_COOKIE } from "./session.js";
+import { wantsDashboard } from "./web-app.js";
 
 export type { AppDeps, ApiSettings } from "./context.js";
 export { RateLimiter, RATE_LIMITS } from "./rate-limit.js";
@@ -187,12 +188,24 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     );
   });
 
-  app.setNotFoundHandler((request, reply) => {
+  const { web } = deps;
+  if (web !== null) {
+    for (const path of web.paths) {
+      app.get(path, { schema: { hide: true } }, async (request, reply) => {
+        await web.sendFile(request, reply, path);
+        return reply;
+      });
+    }
+  }
+
+  app.setNotFoundHandler(async (request, reply) => {
+    if (web !== null && wantsDashboard(request)) return web.sendIndex(request, reply);
     sendProblem(
       request,
       reply,
       new Problem("not_found", `There is no ${request.method} ${request.url.split("?")[0] ?? ""}.`),
     );
+    return reply;
   });
 
   await app.register(swagger, {
