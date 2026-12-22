@@ -22,6 +22,8 @@ export interface ApiSettings {
   readonly secureCookies: boolean;
   /** Reverse proxies whose X-Forwarded-For is trusted for the client address. */
   readonly trustProxyHops: number;
+  /** STATUS_BASE_URL: where public status pages are served (§10). */
+  readonly statusBaseUrl: string;
 }
 
 export interface AppDeps {

@@ -21,18 +21,21 @@ import { requireAuth, type AppDeps } from "../context.js";
 import { notFound, Problem } from "../problems.js";
 import { compact, responses } from "../schemas.js";
 
-function toStatusPage({
-  page,
-  monitors,
-}: StatusPageWithMonitors): z.infer<typeof statusPageSchema> {
+/** The page as the dashboard shows it, with where it is served and how to point a domain at it. */
+function toStatusPage(
+  { page, monitors }: StatusPageWithMonitors,
+  statusBaseUrl: string,
+): z.infer<typeof statusPageSchema> {
   return {
     id: page.id,
     projectId: page.projectId,
     slug: page.slug,
     title: page.title,
     description: page.description,
+    url: `${statusBaseUrl.replace(/\/+$/, "")}/${page.slug}`,
     customDomain: page.customDomain,
     customDomainVerifiedAt: page.customDomainVerifiedAt,
+    dnsTarget: new URL(statusBaseUrl).hostname,
     published: page.published,
     showUptimePercentage: page.showUptimePercentage,
     showLatency: page.showLatency,
@@ -83,7 +86,7 @@ export function statusPageRoutes(deps: AppDeps): FastifyPluginCallbackZod {
       async (request) => {
         const { user } = requireAuth(request);
         const pages = await statusPages.listStatusPagesForUser(db, user.id);
-        return { items: pages.map(toStatusPage) };
+        return { items: pages.map((entry) => toStatusPage(entry, deps.settings.statusBaseUrl)) };
       },
     );
 
@@ -107,7 +110,7 @@ export function statusPageRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           if (!result.ok) throw problemFor(result.error);
           return result.value;
         });
-        return reply.code(201).send(toStatusPage(created));
+        return reply.code(201).send(toStatusPage(created, deps.settings.statusBaseUrl));
       },
     );
 
@@ -137,7 +140,7 @@ export function statusPageRoutes(deps: AppDeps): FastifyPluginCallbackZod {
           if (!result.ok) throw problemFor(result.error);
           return result.value;
         });
-        return toStatusPage(updated);
+        return toStatusPage(updated, deps.settings.statusBaseUrl);
       },
     );
 

@@ -61,6 +61,7 @@ async function main(): Promise<void> {
       sessionSecret: config.session.secret,
       secureCookies,
       trustProxyHops: config.http.trustProxyHops,
+      statusBaseUrl: config.urls.status,
     },
     now: () => new Date(),
   });

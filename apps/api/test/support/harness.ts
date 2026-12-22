@@ -76,6 +76,7 @@ export async function startHarness(
       sessionSecret: "s".repeat(48),
       secureCookies: true,
       trustProxyHops: options.trustProxyHops ?? 0,
+      statusBaseUrl: "https://status.example.test/s",
     },
     now: () => clock.now,
   });
