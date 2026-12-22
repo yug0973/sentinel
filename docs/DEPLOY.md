@@ -1,7 +1,9 @@
 # Deploying Sentinel
 
-Sentinel runs as five processes sharing one Postgres and one Redis (§2.1).
-Production uses:
+Sentinel is four processes and a dashboard, sharing one Postgres and one Redis.
+This guide deploys them separately on Fly.io, which needs a payment card. The
+live demo uses the [free alternative](#free-alternative-render) instead, and
+follows `main` there. The Fly.io setup:
 
 | Piece                                                  | Where                                                                         | Why                                                                                            |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
