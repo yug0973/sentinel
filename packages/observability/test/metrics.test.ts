@@ -11,6 +11,8 @@ const SPEC_METRICS = [
   ["sentinel_state_transitions_total", "counter"],
   ["sentinel_notification_total", "counter"],
   ["sentinel_dlq_depth", "gauge"],
+  ["sentinel_http_request_duration_seconds", "histogram"],
+  ["sentinel_rate_limited_total", "counter"],
 ] as const;
 
 describe("createMetrics", () => {

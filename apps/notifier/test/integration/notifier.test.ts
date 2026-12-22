@@ -5,7 +5,7 @@
  *  - a duplicated stream message sends exactly once;
  *  - a bad token retries 5 times with observable backoff, then lands in the
  *    DLQ with its error recorded on the delivery row;
- * plus quiet hours and escalation.
+ * plus quiet hours, escalation and channel test requests.
  */
 import { randomBytes } from "node:crypto";
 import { createSecretBox, MAX_NOTIFICATION_ATTEMPTS, type ChannelConfig } from "@sentinel/core";
@@ -31,6 +31,7 @@ import { createLogger, createMetrics, type SentinelMetrics } from "@sentinel/obs
 import { createProbeEnvironment } from "@sentinel/probe";
 import {
   notificationEventSchema,
+  notifierMessageSchema,
   StreamProducer,
   toNotificationEvent,
   type StreamNames,
@@ -431,5 +432,66 @@ describe("escalation (§6.2)", () => {
       lastError: "incident acknowledged",
     });
     expect(fake.telegram).toHaveLength(2);
+  });
+});
+
+describe("channel tests", () => {
+  async function requestTest(channelId: string, requestedAt = new Date().toISOString()) {
+    const producer = new StreamProducer(redis, names.stream, notifierMessageSchema);
+    await producer.add({ kind: "channel_test", channelId, requestedAt });
+  }
+  const tested = (channelId: string) => () => channels.findChannelById(database.db, channelId);
+
+  it("sends one message per request and marks the channel verified", async () => {
+    const metrics = createMetrics({ service: "notifier" });
+    await startNotifier(metrics);
+    const channel = await addChannel(telegram());
+    const requestedAt = new Date().toISOString();
+    await requestTest(channel.id, requestedAt);
+    await requestTest(channel.id, requestedAt);
+
+    const row = await waitFor(
+      tested(channel.id),
+      (value) => (value?.lastTestedAt ?? null) !== null,
+    );
+    expect(row).toMatchObject({ lastTestError: null });
+    expect(row?.verifiedAt).not.toBeNull();
+    await waitFor(
+      async () => redis.xpending(names.stream, names.group),
+      (summary) => summary[0] === 0,
+    );
+    expect(fake.telegram).toHaveLength(1);
+    expect(fake.telegram[0]?.body).toContain("Sentinel test message");
+    expect(await metrics.registry.getSingleMetricAsString("sentinel_notification_total")).toContain(
+      `status="test_delivered"`,
+    );
+  });
+
+  it("records the first error without retrying", async () => {
+    await startNotifier();
+    const channel = await addChannel(telegram(BAD_BOT_TOKEN));
+    await requestTest(channel.id);
+
+    const row = await waitFor(
+      tested(channel.id),
+      (value) => (value?.lastTestedAt ?? null) !== null,
+    );
+    expect(row?.lastTestError).toMatch(/^telegram: HTTP 401/);
+    expect(row?.lastTestError).not.toContain(BAD_BOT_TOKEN);
+    expect(row?.verifiedAt).toBeNull();
+    expect(fake.telegram).toHaveLength(1);
+  });
+
+  it("sends a signed test payload to a webhook, with no incident", async () => {
+    await startNotifier();
+    const channel = await addChannel({
+      type: "webhook",
+      config: { url: `${fake.baseUrl}/hook/test`, secret: "s".repeat(32) },
+    });
+    await requestTest(channel.id);
+    await waitFor(tested(channel.id), (value) => (value?.lastTestedAt ?? null) !== null);
+    const body: unknown = JSON.parse(fake.hooks[0]?.body ?? "null");
+    expect(body).toMatchObject({ event: "test", incident: null, monitor: null });
+    expect(fake.hooks[0]?.headers["x-sentinel-event"]).toBe("test");
   });
 });

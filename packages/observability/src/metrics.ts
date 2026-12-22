@@ -13,6 +13,9 @@ export const DISPATCH_BATCH_BUCKETS = [0, 1, 5, 10, 25, 50, 100, 200, 500, 1000,
 
 export const PROBE_DURATION_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 31] as const;
 
+/** API latency: most requests are a few indexed queries; anything over a second is a problem. */
+export const HTTP_DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const;
+
 export interface SentinelMetrics {
   readonly registry: Registry;
   /** `now() - scheduled_for` at dispatch, in seconds. */
@@ -29,6 +32,10 @@ export interface SentinelMetrics {
   readonly notificationTotal: Counter<"channel_type" | "status">;
   /** Must be zero in steady state; anything else is a bug to investigate. */
   readonly dlqDepth: Gauge<"stream">;
+  /** API request latency, by route pattern (never the raw URL, which would explode cardinality). */
+  readonly httpRequestDuration: Histogram<"method" | "route" | "status">;
+  /** Requests refused with 429, by limit. A rising login count is an attack in progress. */
+  readonly rateLimitedTotal: Counter<"limit">;
 }
 
 export interface MetricsOptions {
@@ -109,6 +116,19 @@ export function createMetrics(options: MetricsOptions): SentinelMetrics {
       name: "sentinel_dlq_depth",
       help: "Entries in a dead-letter stream. Must be zero in steady state.",
       labelNames: ["stream"] as const,
+      registers,
+    }),
+    httpRequestDuration: new Histogram({
+      name: "sentinel_http_request_duration_seconds",
+      help: "API request duration by method, route pattern and status.",
+      labelNames: ["method", "route", "status"] as const,
+      buckets: [...HTTP_DURATION_BUCKETS],
+      registers,
+    }),
+    rateLimitedTotal: new Counter({
+      name: "sentinel_rate_limited_total",
+      help: "Requests refused with 429, by rate limit.",
+      labelNames: ["limit"] as const,
       registers,
     }),
   };

@@ -29,6 +29,11 @@ export * as dispatch from "./repositories/dispatch.js";
 export * as incidents from "./repositories/incidents.js";
 export * as channels from "./repositories/channels.js";
 export * as deliveries from "./repositories/deliveries.js";
+export * as sessions from "./repositories/sessions.js";
+export * as audit from "./repositories/audit.js";
+export * as statusPages from "./repositories/status-pages.js";
+export * as maintenance from "./repositories/maintenance.js";
+export * as results from "./repositories/results.js";
 export type { User, NewUser, CreateUserError } from "./repositories/users.js";
 export type {
   Project,
@@ -50,7 +55,14 @@ export type {
   RecordResultError,
   RecordedCheck,
 } from "./repositories/check-results.js";
-export type { Channel, ChannelTarget, NewChannel } from "./repositories/channels.js";
+export type {
+  Channel,
+  ChannelPatch,
+  ChannelTarget,
+  MonitorChannelLink,
+  NewChannel,
+  SetLinksError,
+} from "./repositories/channels.js";
 export type {
   ClaimOptions,
   Delivery,
@@ -67,6 +79,19 @@ export type {
   PostUpdateError,
 } from "./repositories/incidents.js";
 export type { ClaimedRun } from "./repositories/dispatch.js";
+export type { ActiveSession, NewSession, Session } from "./repositories/sessions.js";
+export type { AuditEntry, NewAuditEntry } from "./repositories/audit.js";
+export type {
+  StatusPage,
+  StatusPageError,
+  StatusPageMonitor,
+  StatusPageMonitorInput,
+  StatusPageSettings,
+  StatusPageTheme,
+  StatusPageWithMonitors,
+} from "./repositories/status-pages.js";
+export type { MaintenanceWindow, NewMaintenanceWindow } from "./repositories/maintenance.js";
+export type { RollupResolution, RollupRow, UptimeSummary } from "./repositories/results.js";
 export {
   SEED_EMAIL,
   SEED_MONITORS,

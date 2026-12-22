@@ -51,6 +51,7 @@ export {
   type QuietHoursSettings,
   type TelegramConfig,
   type WebhookConfig,
+  previewChannelConfig,
 } from "./channels.js";
 export {
   SECRET_IV_BYTES,

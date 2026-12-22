@@ -55,6 +55,7 @@ export {
   type SslDefinition,
   type TcpDefinition,
 } from "./definition.js";
+export { monitorProbeDefinition, type MonitorProbeSettings } from "./monitor-definition.js";
 export {
   DEFAULT_MAX_BODY_BYTES,
   DEFAULT_USER_AGENT,

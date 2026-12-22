@@ -1,6 +1,6 @@
 /**
  * The notifier (§6): a consumer loop on `notifications` (group `notifiers`)
- * that plans delivery rows, plus a sweeper that every few seconds
+ * that plans delivery rows and answers channel test requests, plus a sweeper that every few seconds
  *
  *   1. cancels reminders for acknowledged or resolved incidents,
  *   2. plans escalation reminders that have come due,
@@ -16,13 +16,15 @@ import type { Logger, SentinelMetrics } from "@sentinel/observability";
 import {
   NOTIFICATIONS,
   StreamConsumer,
-  notificationEventSchema,
+  isChannelTest,
+  notifierMessageSchema,
   startConsumerLoop,
   type ConsumerLoop,
-  type NotificationEvent,
+  type NotifierMessage,
   type StreamNames,
 } from "@sentinel/queue";
 import type { Redis } from "ioredis";
+import { createChannelTestHandler } from "./channel-test.js";
 import { createDeliveryProcessor, DEFAULT_LEASE_MS, type DeliveryProcessor } from "./delivery.js";
 import { createEventHandler } from "./handler.js";
 import type { Sender } from "./senders.js";
@@ -66,7 +68,7 @@ export interface NotifierOptions {
 }
 
 export class Notifier {
-  readonly consumer: StreamConsumer<NotificationEvent>;
+  readonly consumer: StreamConsumer<NotifierMessage>;
   private readonly options: NotifierOptions;
   private readonly shutdown = new AbortController();
   private readonly pool: TaskPool;
@@ -85,7 +87,7 @@ export class Notifier {
       redis: options.redis,
       names,
       consumerId: options.consumerId,
-      schema: notificationEventSchema,
+      schema: notifierMessageSchema,
       visibilityTimeoutMs: options.visibilityTimeoutMs,
       maxDeliveries: options.maxDeliveries,
       ...(options.blockMs === undefined ? {} : { blockMs: options.blockMs }),
@@ -112,6 +114,24 @@ export class Notifier {
     const { logger } = this.options;
     await this.consumer.ensureGroup();
 
+    const handleEvent = createEventHandler({
+      db: this.options.db,
+      pool: this.pool,
+      process: this.process,
+      logger,
+      leaseMs: this.leaseMs,
+    });
+    const testChannel = createChannelTestHandler({
+      db: this.options.db,
+      redis: this.options.redis,
+      box: this.options.box,
+      sender: this.options.sender,
+      metrics: this.options.metrics,
+      logger,
+      publicBaseUrl: this.options.publicBaseUrl,
+      signal: this.shutdown.signal,
+    });
+
     this.loop = startConsumerLoop({
       consumer: this.consumer,
       // Planning is a few short queries; sending happens in the pool.
@@ -119,13 +139,8 @@ export class Notifier {
       ...(this.options.reapIntervalMs === undefined
         ? {}
         : { reapIntervalMs: this.options.reapIntervalMs }),
-      handler: createEventHandler({
-        db: this.options.db,
-        pool: this.pool,
-        process: this.process,
-        logger,
-        leaseMs: this.leaseMs,
-      }),
+      handler: async ({ id, payload }) =>
+        isChannelTest(payload) ? testChannel(id, payload) : handleEvent({ id, payload }),
       onHandlerError: (error, id) => {
         logger.warn(
           { err: error, messageId: id },

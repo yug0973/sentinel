@@ -3,6 +3,7 @@ import {
   CHANNEL_CONFIG_SCHEMAS,
   localMinuteOfDay,
   parseChannelConfig,
+  previewChannelConfig,
   quietHoursEnd,
   quietHoursSchema,
   retryDelayMs,
@@ -149,5 +150,38 @@ describe("retry backoff (§6.2)", () => {
   it("rejects attempt numbers below 1", () => {
     expect(() => retryDelayMs(0)).toThrow(RangeError);
     expect(() => retryDelayMs(1.5)).toThrow(RangeError);
+  });
+});
+
+describe("previewChannelConfig (§11.2)", () => {
+  it.each([
+    [
+      { type: "telegram", config: { botToken: BOT_TOKEN, chatId: "-100123" } },
+      { botToken: "••••PqRs", chatId: "-100123" },
+    ],
+    [
+      { type: "email", config: { toAddress: "oncall@example.com" } },
+      { toAddress: "oncall@example.com" },
+    ],
+    [
+      {
+        type: "webhook",
+        config: { url: "https://hooks.example.com/sentinel/abc?token=x", secret: "s".repeat(32) },
+      },
+      { url: "https://hooks.example.com/••••", secret: "••••" },
+    ],
+    [
+      { type: "slack", config: { url: "https://hooks.slack.com/services/T0/B0/secret" } },
+      { url: "https://hooks.slack.com/••••" },
+    ],
+    [
+      { type: "discord", config: { url: "https://discord.com/api/webhooks/1/secret" } },
+      { url: "https://discord.com/••••" },
+    ],
+  ] as const)("masks %o", (channel, preview) => {
+    expect(previewChannelConfig(channel)).toEqual(preview);
+    expect(Object.values(previewChannelConfig(channel)).join(" ")).not.toMatch(
+      /s{8}|AAH4|token=x|services|webhooks|sentinel/,
+    );
   });
 });

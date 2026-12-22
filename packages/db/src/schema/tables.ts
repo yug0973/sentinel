@@ -266,6 +266,10 @@ export const notificationChannels = pgTable("notification_channels", {
   maxEscalations: integer("max_escalations").notNull().default(3),
   verifiedAt: tstz("verified_at"),
   createdAt: tstz("created_at").notNull().defaultNow(),
+  /** Masked, non-secret view of the config; the API shows this, never the config (§11.2). */
+  configPreview: jsonb("config_preview").$type<Record<string, string>>().notNull().default({}),
+  lastTestedAt: tstz("last_tested_at"),
+  lastTestError: text("last_test_error"),
 });
 
 export const monitorChannels = pgTable(

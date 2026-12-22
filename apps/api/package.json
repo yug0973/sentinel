@@ -1,0 +1,45 @@
+{
+  "name": "@sentinel/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Fastify REST API: auth, projects, monitors, incidents, channels, status pages and maintenance windows (§8).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@sentinel/source": "./src/app.ts",
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx --conditions=@sentinel/source src/main.ts",
+    "start": "node dist/main.js",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/swagger": "^9.10.0",
+    "@sentinel/config": "workspace:*",
+    "@sentinel/core": "workspace:*",
+    "@sentinel/db": "workspace:*",
+    "@sentinel/observability": "workspace:*",
+    "@sentinel/probe": "workspace:*",
+    "@sentinel/queue": "workspace:*",
+    "@node-rs/argon2": "^2.2.2",
+    "fastify": "^5.12.10",
+    "fastify-type-provider-zod": "^7.0.0",
+    "ioredis": "^6.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
+    "@types/node": "^22.20.8",
+    "openapi-types": "^12.1.3",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

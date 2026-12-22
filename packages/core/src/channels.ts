@@ -173,3 +173,35 @@ export function retryDelayMs(attempt: number, random: () => number = Math.random
   const ceiling = Math.min(2 ** attempt * BACKOFF_BASE_MS, BACKOFF_CAP_MS);
   return Math.floor(ceiling * random());
 }
+
+const MASK = "••••";
+
+/** "abcd…wxyz" → "••••wxyz": enough to tell two tokens apart, not enough to use one. */
+function lastFour(secret: string): string {
+  return `${MASK}${secret.slice(-4)}`;
+}
+
+/** Scheme and host only: incoming-webhook paths are the credential. */
+function originOf(url: string): string {
+  return new URL(url).origin;
+}
+
+/**
+ * The masked, non-secret view of a channel config that the API returns and
+ * the dashboard shows (§11.2). Derived when the config is written, so the API
+ * never needs to decrypt one. Secrets appear only as their last four
+ * characters; webhook URLs only as their origin; signing secrets not at all.
+ */
+export function previewChannelConfig(channel: ChannelConfig): Record<string, string> {
+  switch (channel.type) {
+    case "telegram":
+      return { botToken: lastFour(channel.config.botToken), chatId: channel.config.chatId };
+    case "email":
+      return { toAddress: channel.config.toAddress };
+    case "webhook":
+      return { url: `${originOf(channel.config.url)}/${MASK}`, secret: MASK };
+    case "slack":
+    case "discord":
+      return { url: `${originOf(channel.config.url)}/${MASK}` };
+  }
+}

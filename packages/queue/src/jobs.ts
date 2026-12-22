@@ -75,6 +75,29 @@ export const notificationEventSchema = z.strictObject({
 
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
 
+/**
+ * A request to send a test message through one channel (POST
+ * /channels/:id/test). It travels on the notifications stream because only
+ * the notifier may decrypt a channel config (§11.2); the outcome is written
+ * back to the channel row.
+ */
+export const channelTestSchema = z.strictObject({
+  kind: z.literal("channel_test"),
+  channelId: z.uuid(),
+  requestedAt: z.iso.datetime({ offset: true }),
+});
+
+export type ChannelTestRequest = z.infer<typeof channelTestSchema>;
+
+/** Everything the notifier consumes from the notifications stream. */
+export const notifierMessageSchema = z.union([notificationEventSchema, channelTestSchema]);
+
+export type NotifierMessage = z.infer<typeof notifierMessageSchema>;
+
+export function isChannelTest(message: NotifierMessage): message is ChannelTestRequest {
+  return "kind" in message;
+}
+
 /** The outbox row fields a notification event is built from. */
 export interface OutboxEvent {
   readonly id: number;

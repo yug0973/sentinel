@@ -22,12 +22,17 @@ export {
   type MessageHandler,
 } from "./consumer-loop.js";
 export {
+  channelTestSchema,
+  isChannelTest,
+  notifierMessageSchema,
   notificationEventSchema,
   probeJobMonitorSchema,
   probeJobSchema,
   runIdFor,
   toNotificationEvent,
+  type ChannelTestRequest,
   type NotificationEvent,
+  type NotifierMessage,
   type OutboxEvent,
   type ProbeJob,
   type ProbeJobMonitor,

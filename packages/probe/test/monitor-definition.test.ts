@@ -1,8 +1,7 @@
-import type { ProbeJobMonitor } from "@sentinel/queue";
 import { describe, expect, it } from "vitest";
-import { toProbeDefinition } from "../../src/definition.js";
+import { monitorProbeDefinition, type MonitorProbeSettings } from "../src/monitor-definition.js";
 
-function monitor(overrides: Partial<ProbeJobMonitor> = {}): ProbeJobMonitor {
+function monitor(overrides: Partial<MonitorProbeSettings> = {}): MonitorProbeSettings {
   return {
     type: "http",
     target: "https://example.com/health",
@@ -20,9 +19,9 @@ function monitor(overrides: Partial<ProbeJobMonitor> = {}): ProbeJobMonitor {
   };
 }
 
-describe("toProbeDefinition", () => {
+describe("monitorProbeDefinition", () => {
   it("maps an http monitor", () => {
-    expect(toProbeDefinition(monitor())).toEqual({
+    expect(monitorProbeDefinition(monitor())).toEqual({
       ok: true,
       value: {
         type: "http",
@@ -39,7 +38,7 @@ describe("toProbeDefinition", () => {
   });
 
   it("maps a keyword monitor", () => {
-    const result = toProbeDefinition(
+    const result = monitorProbeDefinition(
       monitor({ type: "keyword", keyword: "Example", keywordMatch: "not_contains" }),
     );
     expect(result).toMatchObject({
@@ -49,11 +48,13 @@ describe("toProbeDefinition", () => {
   });
 
   it("maps tcp and ssl targets, defaulting ssl to port 443", () => {
-    expect(toProbeDefinition(monitor({ type: "tcp", target: "db.example.com:5432" }))).toEqual({
-      ok: true,
-      value: { type: "tcp", host: "db.example.com", port: 5432, timeoutMs: 10_000 },
-    });
-    expect(toProbeDefinition(monitor({ type: "ssl", target: "example.com" }))).toEqual({
+    expect(monitorProbeDefinition(monitor({ type: "tcp", target: "db.example.com:5432" }))).toEqual(
+      {
+        ok: true,
+        value: { type: "tcp", host: "db.example.com", port: 5432, timeoutMs: 10_000 },
+      },
+    );
+    expect(monitorProbeDefinition(monitor({ type: "ssl", target: "example.com" }))).toEqual({
       ok: true,
       value: { type: "ssl", host: "example.com", port: 443, timeoutMs: 10_000, sslWarnDays: 14 },
     });
@@ -69,7 +70,7 @@ describe("toProbeDefinition", () => {
     ["an http monitor on a non-http scheme", monitor({ target: "ftp://example.com/" }), "url"],
     ["a CRLF header", monitor({ headers: { "X-A": "x\r\nHost: evil" } }), "headers"],
   ])("rejects %s with a readable reason", (_label, input, mention) => {
-    const result = toProbeDefinition(input);
+    const result = monitorProbeDefinition(input);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain(mention);
   });
