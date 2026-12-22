@@ -17,8 +17,12 @@ import { checkReadiness, renderMetrics } from "@sentinel/observability";
 import Fastify, {
   LogController,
   type FastifyError,
+  type FastifyInstance,
   type FastifyReply,
   type FastifyRequest,
+  type RawReplyDefaultExpression,
+  type RawRequestDefaultExpression,
+  type RawServerDefault,
 } from "fastify";
 import {
   hasZodFastifySchemaValidationErrors,
@@ -94,7 +98,20 @@ function sendProblem(request: FastifyRequest, reply: FastifyReply, problem: Prob
     .send(problemBody(problem, request.url));
 }
 
-export async function buildApp(deps: AppDeps) {
+/**
+ * The configured server. Named rather than inferred: the inferred type
+ * reaches pino's Logger through a path declaration emit can't name under
+ * pnpm's isolated node_modules (TS2883).
+ */
+export type App = FastifyInstance<
+  RawServerDefault,
+  RawRequestDefaultExpression,
+  RawReplyDefaultExpression,
+  AppDeps["logger"],
+  ZodTypeProvider
+>;
+
+export async function buildApp(deps: AppDeps): Promise<App> {
   const { logger, metrics } = deps;
   const app = Fastify({
     loggerInstance: logger,
@@ -245,5 +262,3 @@ export async function buildApp(deps: AppDeps) {
   await app.ready();
   return app;
 }
-
-export type App = Awaited<ReturnType<typeof buildApp>>;
