@@ -48,6 +48,7 @@ import { maintenanceRoutes } from "./routes/maintenance.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
 import { monitorRoutes } from "./routes/monitors.js";
 import { projectRoutes } from "./routes/projects.js";
+import { publicStatusRoutes } from "./routes/public-status.js";
 import { statusPageRoutes } from "./routes/status-pages.js";
 import { resolveSession, SESSION_COOKIE } from "./session.js";
 
@@ -231,6 +232,9 @@ export async function buildApp(deps: AppDeps): Promise<App> {
     const rendered = await renderMetrics(metrics.registry);
     return reply.type(rendered.contentType).send(rendered.body);
   });
+
+  // ─── Public status pages (§8.3): no session, no rate limit ───────────────
+  await app.register(publicStatusRoutes(deps));
 
   // ─── The versioned API ───────────────────────────────────────────────────
   await app.register(

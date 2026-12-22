@@ -191,6 +191,9 @@ describe("OpenAPI", () => {
     );
     expect(operations.sort()).toEqual(
       [
+        "GET /s/{slug}",
+        "GET /s/{slug}/feed.rss",
+        "GET /s/{slug}/badge/{file}",
         "POST /api/v1/auth/register",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/logout",
@@ -255,7 +258,7 @@ describe("OpenAPI", () => {
         },
       },
     });
-    // Sign-up and sign-in are the only operations open without a session.
+    // Sign-up, sign-in and the public status pages are the only operations open without a session.
     const open = Object.entries(document.paths ?? {}).flatMap(([path, item]) =>
       Object.entries(item ?? {})
         .filter(([, operation]) => {
@@ -264,6 +267,14 @@ describe("OpenAPI", () => {
         })
         .map(([method]) => `${method.toUpperCase()} ${path}`),
     );
-    expect(open.sort()).toEqual(["POST /api/v1/auth/login", "POST /api/v1/auth/register"]);
+    expect(open.sort()).toEqual(
+      [
+        "GET /s/{slug}",
+        "GET /s/{slug}/badge/{file}",
+        "GET /s/{slug}/feed.rss",
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/register",
+      ].sort(),
+    );
   });
 });
