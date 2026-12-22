@@ -2,7 +2,8 @@
  * What a public status page shows (§10), read without an account.
  *
  * Uptime and latency come only from the rollup tables, never from
- * check_results (§7.3): the 90-day bar is 90 daily rows per monitor, so the
+ * check_results (§7.3): the 90-day bar is 90 daily rows per monitor (the
+ * days the daily rollup has not reached yet summed from hourly rows), so the
  * page costs the same for a monitor one week or three years old. Current
  * status comes from the monitor row itself, which the state machine keeps.
  * Only published pages are found; drafts are invisible to the public.
@@ -133,7 +134,11 @@ export async function pageMonitors(
 
 /**
  * The last `days` UTC days for each monitor, oldest first and ending today,
- * from the daily rollup with regions summed. Days without a row are zeros.
+ * regions summed. A day comes from the daily rollup once it has one; until
+ * then (today, and yesterday before the 00:15 run) it is summed from the
+ * hourly rollup, which covers every hour completed so far. Both rollups count
+ * the same raw checks, so a day reads the same before and after. Days with
+ * neither are zeros.
  */
 export async function dailyHistory(
   db: Executor,
@@ -177,10 +182,43 @@ export async function dailyHistory(
     )
     .groupBy(checkResultsDaily.monitorId, checkResultsDaily.bucket);
 
-  for (const { monitorId, bucket, ...counts } of rows) {
+  const ids = sql.join(
+    monitorIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const pending = await db.execute<{
+    monitorId: string;
+    dayMs: number;
+    total: number;
+    successCount: number;
+    degradedCount: number;
+    failureCount: number;
+  }>(sql`
+    SELECT h.monitor_id AS "monitorId",
+           (extract(epoch FROM date_trunc('day', h.bucket, 'UTC')) * 1000)::float8 AS "dayMs",
+           sum(h.total)::int AS "total",
+           sum(h.success_count)::int AS "successCount",
+           sum(h.degraded_count)::int AS "degradedCount",
+           sum(h.failure_count)::int AS "failureCount"
+    FROM check_results_hourly h
+    WHERE h.monitor_id IN (${ids})
+      AND h.bucket >= ${from}::timestamptz
+      AND h.bucket < ${new Date(today + DAY_MS)}::timestamptz
+      AND NOT EXISTS (
+        SELECT 1 FROM check_results_daily d
+        WHERE d.monitor_id = h.monitor_id AND d.bucket = date_trunc('day', h.bucket, 'UTC')
+      )
+    GROUP BY 1, 2
+  `);
+
+  const place = (monitorId: string, bucket: Date, counts: Omit<PublicDay, "day">): void => {
     const index = Math.round((bucket.getTime() - from.getTime()) / DAY_MS);
     const series = history.get(monitorId);
     if (series?.[index] !== undefined) series[index] = { day: series[index].day, ...counts };
+  };
+  for (const { monitorId, bucket, ...counts } of rows) place(monitorId, bucket, counts);
+  for (const { monitorId, dayMs, ...counts } of pending.rows) {
+    place(monitorId, new Date(dayMs), counts);
   }
   return history;
 }
