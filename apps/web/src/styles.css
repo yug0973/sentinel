@@ -60,7 +60,7 @@
 
 @layer base {
   /* A link inside a sentence is told apart by more than its colour (WCAG 1.4.1). */
-  :where(p, li, td, dd) > a:not(.btn) {
+  :where(p, li, td, dd) > a:not(.btn, .nav-link, .row-link) {
     text-decoration-line: underline;
     text-underline-offset: 0.2em;
   }
@@ -81,6 +81,10 @@
   /* Figures are readings: columns of numbers line up. */
   .num {
     font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-ink);
   }
   :focus-visible {
     outline: 2px solid var(--accent);
@@ -109,6 +113,13 @@
     font-weight: 500;
     color: var(--ink);
     white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 150ms ease-out,
+      border-color 150ms ease-out;
+  }
+  .btn:active:not(:disabled) {
+    background: var(--line);
   }
   .btn:hover:not(:disabled) {
     background: var(--raised);
@@ -126,9 +137,85 @@
     background: var(--accent);
     filter: brightness(1.08);
   }
+  .btn-primary:active:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(0.94);
+  }
+  /* Quiet until reached for: deleting shouldn't outshine the everyday actions. */
   .btn-danger {
-    border-color: var(--down);
     color: var(--down);
+  }
+  .btn-danger:hover:not(:disabled) {
+    border-color: var(--down);
+  }
+  .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    border-radius: 6px;
+    padding: 0.4rem 0.625rem;
+    color: var(--muted);
+    transition: background-color 150ms ease-out;
+  }
+  .nav-link:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+  .nav-link[aria-current="page"] {
+    background: var(--raised);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .nav-link[aria-current="page"] > svg {
+    color: var(--accent);
+  }
+  .icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .icon-btn:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+  /* One choice out of a few, side by side. */
+  .segmented {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 2px;
+  }
+  .segmented > button {
+    border-radius: 4px;
+    padding: 0.2rem 0.7rem;
+    font-size: 0.875rem;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .segmented > button:hover {
+    color: var(--ink);
+  }
+  .segmented > button[aria-pressed="true"] {
+    background: var(--raised);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  /* Fingers need more room than a pointer does. */
+  @media (pointer: coarse) {
+    .btn,
+    .input:not(textarea),
+    .segmented > button {
+      min-height: 2.75rem;
+    }
+    /* Below 16 px, iOS zooms the page when a field is focused. */
+    .input {
+      font-size: 1rem;
+    }
   }
   .input {
     width: 100%;
