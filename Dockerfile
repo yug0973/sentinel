@@ -37,6 +37,8 @@ COPY --from=build --chown=node:node /repo/packages ./packages
 COPY --from=build --chown=node:node /repo/apps ./apps
 # Public CA certificates for verifying hosted Postgres over TLS (docs/DEPLOY.md).
 COPY --from=build --chown=node:node /repo/deploy/certs ./certs
+# Runs every process in one container (render.yaml).
+COPY --from=build --chown=node:node /repo/deploy/render ./render
 USER node
 EXPOSE 3000
 CMD ["node", "apps/api/dist/main.js"]

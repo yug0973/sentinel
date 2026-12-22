@@ -108,3 +108,26 @@ each process a budget through `DATABASE_POOL_SIZE` (api 3, dispatcher 3,
 worker 2, notifier 1), which leaves room for one extra machine during a
 rolling deploy and the release command's 2. Raising the machine count means
 lowering these, or moving to a larger plan.
+
+## Free alternative: Render
+
+`render.yaml` runs all of Sentinel on Render's free plan, for a demo or a
+portfolio rather than alerts you depend on. One web service runs every process
+(`deploy/render/start.sh`), and a free Key Value instance is Redis.
+
+1. Set up Postgres on Supabase as in step 2.
+2. In Render, choose **New → Blueprint** and pick this repository.
+3. Paste the session pooler string, with its TLS parameters, as `DATABASE_URL`.
+   Render generates the other secrets.
+
+What the free plan costs you:
+
+- **It sleeps after 15 minutes without a request**, and nothing is checked while
+  it sleeps. A monitor on Sentinel's own `/health` keeps requests arriving, and
+  the outer check wakes it if it does stop.
+- **Redis keeps nothing on disk.** A restart loses queued checks and alerts that
+  were not yet sent. Monitors, incidents and history are in Postgres.
+- **A start takes about 90 seconds** on a tenth of a CPU.
+- **Render may suspend a free service** that sends unusually heavy traffic to
+  the internet, which includes an external database. `DISPATCH_TICK_MS` is set
+  to 5 seconds to keep that down.
