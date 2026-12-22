@@ -297,3 +297,83 @@ describe("badges", () => {
     expect((await get("/s/shop/badge/not-an-id.svg")).statusCode).toBe(400);
   });
 });
+
+describe("what the public pages read", () => {
+  interface Captured {
+    readonly text: string;
+    readonly values: readonly unknown[];
+  }
+
+  /** Every relation a plan touches, from EXPLAIN's JSON output. */
+  function relationsIn(node: unknown, into: Set<string>): Set<string> {
+    if (Array.isArray(node)) {
+      for (const child of node) relationsIn(child, into);
+    } else if (typeof node === "object" && node !== null) {
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "Relation Name" && typeof value === "string") into.add(value);
+        else relationsIn(value, into);
+      }
+    }
+    return into;
+  }
+
+  it("plans every status page, feed and badge query without touching raw check results", async () => {
+    // A recent outage, so the page has an incident and raw results exist to be avoided.
+    harness.clock.now = new Date(Date.now());
+    await database.pool.query(
+      `INSERT INTO check_results (monitor_id, scheduled_for, executed_at, region, outcome, latency_ms)
+       VALUES ($1, now(), now(), 'default', 'success', 120)`,
+      [monitorId],
+    );
+
+    // With latency shown, the page also reads hourly rollups.
+    await database.pool.query("UPDATE status_pages SET show_latency = true WHERE id = $1", [
+      pageId,
+    ]);
+
+    // Drizzle sends each non-transaction query through the pool; record them on their way.
+    const captured: Captured[] = [];
+    const pool = database.pool;
+    const original = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
+    const recording = (...args: unknown[]): Promise<unknown> => {
+      const [first, second] = args;
+      if (typeof first === "string") {
+        captured.push({ text: first, values: Array.isArray(second) ? second : [] });
+      } else if (typeof first === "object" && first !== null && "text" in first) {
+        const query = first as { text: string; values?: unknown[] };
+        captured.push({
+          text: query.text,
+          values: query.values ?? (Array.isArray(second) ? second : []),
+        });
+      }
+      return original(...args);
+    };
+    Object.defineProperty(pool, "query", { value: recording, configurable: true, writable: true });
+    try {
+      for (const [url, headers] of [
+        ["/s/shop", {}],
+        ["/s/shop/feed.rss", {}],
+        [`/s/shop/badge/${monitorId}.svg`, {}],
+        ["/", { host: "status.shop.test" }],
+      ] as const) {
+        expect((await get(url, headers)).statusCode, url).toBe(200);
+      }
+    } finally {
+      Reflect.deleteProperty(pool, "query");
+    }
+
+    const relations = new Set<string>();
+    for (const query of captured) {
+      const plan = await database.pool.query<{ "QUERY PLAN": unknown }>(
+        `EXPLAIN (FORMAT JSON) ${query.text}`,
+        [...query.values],
+      );
+      relationsIn(plan.rows[0]?.["QUERY PLAN"], relations);
+    }
+    expect(captured.length).toBeGreaterThan(0);
+    expect(relations).toContain("check_results_daily");
+    expect(relations).toContain("check_results_hourly");
+    const raw = [...relations].filter((name) => /^check_results(_p\d{8})?$/.test(name));
+    expect(raw).toEqual([]);
+  });
+});

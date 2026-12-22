@@ -18,7 +18,7 @@
  *
  * Safe at N ≥ 1 instances with no coordination beyond SKIP LOCKED.
  */
-import { dispatch, incidents, partitions, type ClaimedRun, type Db } from "@sentinel/db";
+import { dispatch, incidents, partitions, rollups, type ClaimedRun, type Db } from "@sentinel/db";
 import type { Logger, SentinelMetrics } from "@sentinel/observability";
 import {
   runIdFor,
@@ -45,8 +45,10 @@ export interface DispatcherOptions {
   readonly logger: Logger;
   readonly batchSize: number;
   readonly tickMs: number;
-  /** How often check_results partitions are created ahead and dropped behind. */
+  /** How often check_results partitions are created ahead. */
   readonly partitionMaintenanceMs?: number;
+  /** How often to look for due rollup tasks (§7.3); the tasks run hourly and daily. */
+  readonly rollupCheckMs?: number;
 }
 
 export interface TickReport {
@@ -92,6 +94,10 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export class Dispatcher {
   private readonly options: DispatcherOptions;
   private readonly partitionMaintenanceMs: number;
+  private readonly rollupCheckMs: number;
+  private lastRollupCheck = Number.NEGATIVE_INFINITY;
+  /** The rollup running beside the dispatch loop, if any. */
+  private rollupRun: Promise<void> | null = null;
   private controller: AbortController | null = null;
   private loop: Promise<void> | null = null;
   private lastMaintenance = Number.NEGATIVE_INFINITY;
@@ -102,6 +108,7 @@ export class Dispatcher {
     }
     this.options = options;
     this.partitionMaintenanceMs = options.partitionMaintenanceMs ?? 3_600_000;
+    this.rollupCheckMs = options.rollupCheckMs ?? 60_000;
   }
 
   /** One tick: resume pauses, claim and enqueue one batch, record metrics. */
@@ -163,13 +170,53 @@ export class Dispatcher {
     });
   }
 
-  /** Keeps tomorrow's partitions present and drops expired raw data (§7.3). */
+  /** Keeps the coming week's partitions present (§7.3); the daily rollup drops expired ones. */
   async maintainPartitions(now: Date = new Date()): Promise<void> {
     const report = await partitions.maintainCheckResultPartitions(this.options.db, now);
     this.lastMaintenance = now.getTime();
-    if (report.created.length > 0 || report.dropped.length > 0) {
+    if (report.created.length > 0) {
       this.options.logger.info(report, "check_results partitions maintained");
     }
+  }
+
+  /**
+   * Runs whichever rollup tasks are due (§7.3). Any number of dispatchers may
+   * call this; each task runs in exactly one of them. Failures are logged and
+   * the task retries later; they never reach the dispatch loop.
+   */
+  async runRollups(now: Date = new Date()): Promise<void> {
+    const { db, logger } = this.options;
+    const hourly = await rollups.runHourlyRollup(db, now);
+    if (hourly.kind === "failed") {
+      logger.error(
+        { err: hourly.error, task: rollups.HOURLY_ROLLUP_TASK },
+        "rollup failed; retrying later",
+      );
+    } else if (hourly.kind === "ran") {
+      logger.info({ task: rollups.HOURLY_ROLLUP_TASK, ...hourly.report }, "rollup ran");
+    }
+    const daily = await rollups.runDailyRollup(db, now);
+    if (daily.kind === "failed") {
+      logger.error(
+        { err: daily.error, task: rollups.DAILY_ROLLUP_TASK },
+        "rollup failed; retrying later",
+      );
+    } else if (daily.kind === "ran") {
+      logger.info({ task: rollups.DAILY_ROLLUP_TASK, ...daily.report }, "rollup ran");
+    }
+  }
+
+  /** Starts rollups beside the loop, unless one is still running: a catch-up never delays dispatch. */
+  private startRollups(now: Date): void {
+    if (this.rollupRun !== null) return;
+    this.lastRollupCheck = now.getTime();
+    this.rollupRun = this.runRollups(now)
+      .catch((error: unknown) => {
+        this.options.logger.error({ err: error }, "rollup check failed; retrying later");
+      })
+      .finally(() => {
+        this.rollupRun = null;
+      });
   }
 
   /** Starts the loop. Resolves once the first partition maintenance has run. */
@@ -185,6 +232,7 @@ export class Dispatcher {
   async stop(): Promise<void> {
     this.controller?.abort();
     await this.loop;
+    await this.rollupRun;
     this.loop = null;
     this.controller = null;
   }
@@ -198,6 +246,9 @@ export class Dispatcher {
       try {
         if (started - this.lastMaintenance >= this.partitionMaintenanceMs) {
           await this.maintainPartitions(new Date(started));
+        }
+        if (started - this.lastRollupCheck >= this.rollupCheckMs) {
+          this.startRollups(new Date(started));
         }
         const report = await this.tick();
         drainAgain = report.claimed === batchSize;

@@ -16,6 +16,7 @@ import { monitors, projects } from "../schema/index.js";
 import type { RollupResolution } from "./results.js";
 import type { Monitor } from "./monitors.js";
 import { RAW_RETENTION_DAYS } from "./partitions.js";
+import { inMaintenance } from "./rollups.js";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -182,10 +183,11 @@ export async function dailyBars(
              count(*) FILTER (WHERE outcome = 'success')::int AS success_count,
              count(*) FILTER (WHERE outcome = 'degraded')::int AS degraded_count,
              count(*) FILTER (WHERE outcome = 'failure')::int AS failure_count
-      FROM check_results
+      FROM check_results r
       WHERE monitor_id = ${monitorId}
         AND scheduled_for >= (SELECT at FROM raw_from)
         AND scheduled_for < ${end}::timestamptz
+        AND NOT ${inMaintenance(sql`r`)}
       GROUP BY 1
     ),
     merged AS (
@@ -282,10 +284,11 @@ export async function overviewForUser(
              count(*) FILTER (WHERE outcome = 'degraded')::int AS "degradedCount",
              count(*) FILTER (WHERE outcome = 'failure')::int AS "failureCount",
              NULL::double precision AS "p95Ms"
-      FROM check_results
+      FROM check_results r
       WHERE monitor_id IN (${idList})
         AND scheduled_for >= ${firstHour}::timestamptz
         AND scheduled_for < ${end}::timestamptz
+        AND NOT ${inMaintenance(sql`r`)}
       GROUP BY 1, 2
       UNION ALL
       SELECT monitor_id, NULL, 0, 0, 0, 0,

@@ -35,6 +35,8 @@ export * as statusPages from "./repositories/status-pages.js";
 export * as maintenance from "./repositories/maintenance.js";
 export * as results from "./repositories/results.js";
 export * as dashboard from "./repositories/dashboard.js";
+export * as rollups from "./repositories/rollups.js";
+export * as tasks from "./repositories/scheduled-tasks.js";
 export * as publicStatus from "./repositories/public-status.js";
 export type { User, NewUser, CreateUserError } from "./repositories/users.js";
 export type {

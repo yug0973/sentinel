@@ -301,3 +301,38 @@ describe("dispatch lag SLI (§11.3)", () => {
     expect(await redis.call("xlen", stream)).toBe(total);
   }, 60_000);
 });
+
+describe("rollups (§7.3)", () => {
+  it("runs due rollup tasks beside the dispatch loop", async () => {
+    const monitor = await createHttpMonitor(database, projectId, {}, new Date());
+    // Two hours ago, so the hour is complete and past the rollup's grace.
+    await database.pool.query(
+      `INSERT INTO check_results (monitor_id, scheduled_for, executed_at, region, outcome, latency_ms)
+       VALUES ($1, date_trunc('hour', now()) - interval '2 hours' + interval '1 minute', now(), 'default', 'success', 80)`,
+      [monitor.id],
+    );
+    await database.pool.query(
+      "UPDATE scheduled_tasks SET next_run_at = now() - interval '1 minute', watermark = NULL, last_completed_at = NULL",
+    );
+
+    const dispatcher = newDispatcher(database, uniqueStreamNames("probe-jobs").stream);
+    await dispatcher.start();
+    const deadline = Date.now() + 15_000;
+    let completed = 0;
+    while (completed < 2 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const result = await database.pool.query<{ done: number }>(
+        "SELECT count(*)::int AS done FROM scheduled_tasks WHERE last_completed_at IS NOT NULL",
+      );
+      completed = result.rows[0]?.done ?? 0;
+    }
+    await dispatcher.stop();
+
+    expect(completed).toBe(2);
+    const hourly = await database.pool.query<{ total: number; p50: number }>(
+      "SELECT total, p50_ms AS p50 FROM check_results_hourly WHERE monitor_id = $1",
+      [monitor.id],
+    );
+    expect(hourly.rows).toEqual([{ total: 1, p50: 80 }]);
+  });
+});
