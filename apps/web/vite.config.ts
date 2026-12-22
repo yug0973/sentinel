@@ -17,6 +17,8 @@ export default defineConfig({
   build: {
     target: "es2023",
     sourcemap: true,
+    // The content security policy allows fonts from this origin only, never data: URLs.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
     rolldownOptions: {
       output: {
         // Libraries change less often than the app: their own chunks stay cached across deploys.

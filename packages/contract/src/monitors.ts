@@ -317,7 +317,10 @@ export const lastCheckSchema = z.object({
   errorClass: z.enum(ERROR_CLASSES).nullable(),
 });
 
-export const hourBucketSchema = outcomeCountsSchema.extend({ hour: timestampSchema });
+export const hourBucketSchema = outcomeCountsSchema.extend({
+  hour: timestampSchema,
+  p95Ms: z.number().nullable().describe("Null when no check in the hour recorded a latency."),
+});
 
 export const overviewMonitorSchema = z.object({
   monitor: monitorSchema,

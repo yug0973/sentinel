@@ -41,6 +41,19 @@ export function readoutIndex(p95: Column, hovered: number | null): number | null
   return latest === -1 ? null : latest;
 }
 
+const CHART_HEIGHT = 280;
+const AXIS_FONT = '12px "Hanken Grotesk Variable", "Segoe UI", system-ui, sans-serif';
+
+/** The p95 line's fill: strongest at the line, gone at the axis. */
+function areaFill(plot: uPlot): CanvasGradient {
+  const { top, height } = plot.bbox;
+  const gradient = plot.ctx.createLinearGradient(0, top, 0, top + height);
+  const ink = cssVar("--accent");
+  gradient.addColorStop(0, `${ink}38`);
+  gradient.addColorStop(1, `${ink}00`);
+  return gradient;
+}
+
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -58,7 +71,7 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
     const grid = cssVar("--line");
     const options: uPlot.Options = {
       width: element.clientWidth,
-      height: 240,
+      height: CHART_HEIGHT,
       legend: { show: false },
       cursor: { drag: { x: false, y: false }, y: false },
       hooks: {
@@ -72,7 +85,8 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
       axes: [
         {
           stroke: ink,
-          grid: { stroke: grid, width: 1 },
+          font: AXIS_FONT,
+          grid: { show: false },
           ticks: { stroke: grid },
           space: 80,
           size: 52,
@@ -80,6 +94,7 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
         },
         {
           stroke: ink,
+          font: AXIS_FONT,
           grid: { stroke: grid, width: 1 },
           ticks: { stroke: grid },
           size: 64,
@@ -93,6 +108,7 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
           stroke: cssVar(spec.colour),
           width: spec.width,
           dash: [...spec.dash],
+          ...(spec.key === "p95Ms" ? { fill: areaFill } : {}),
           spanGaps: false,
           // A lone reading has no neighbour to draw a line to, so it gets a dot.
           points: {
@@ -110,7 +126,7 @@ export function LatencyChart({ series, timeZone }: { series: LatencySeries; time
     };
     const plot = new uPlot(options, columns, element);
     const resize = new ResizeObserver(() => {
-      plot.setSize({ width: element.clientWidth, height: 240 });
+      plot.setSize({ width: element.clientWidth, height: CHART_HEIGHT });
     });
     resize.observe(element);
     return () => {

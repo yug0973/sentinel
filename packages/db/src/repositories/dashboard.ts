@@ -219,6 +219,7 @@ export interface LastCheck {
 
 export interface HourBucket extends OutcomeCounts {
   readonly hour: Date;
+  readonly p95Ms: number | null;
 }
 
 export interface OverviewEntry {
@@ -273,7 +274,7 @@ export async function overviewForUser(
         LIMIT 1
       ) r
     `),
-    // Hour rows carry counts; the one row per monitor with a null hour carries its 24h p95.
+    // Hour rows carry counts and their own p95; the one row per monitor with a null hour carries its 24h p95.
     db.execute<
       Row & OutcomeCounts & { monitorId: string; hourMs: number | null; p95Ms: number | null }
     >(sql`
@@ -283,7 +284,7 @@ export async function overviewForUser(
              count(*) FILTER (WHERE outcome = 'success')::int AS "successCount",
              count(*) FILTER (WHERE outcome = 'degraded')::int AS "degradedCount",
              count(*) FILTER (WHERE outcome = 'failure')::int AS "failureCount",
-             NULL::double precision AS "p95Ms"
+             percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS "p95Ms"
       FROM check_results r
       WHERE monitor_id IN (${idList})
         AND scheduled_for >= ${firstHour}::timestamptz
@@ -306,19 +307,21 @@ export async function overviewForUser(
     lastByMonitor.set(monitorId, { executedAt: new Date(executedAtMs), ...check });
   }
 
-  const countsByMonitor = new Map<string, Map<number, OutcomeCounts>>();
+  const countsByMonitor = new Map<string, Map<number, Omit<HourBucket, "hour">>>();
   const p95ByMonitor = new Map<string, number | null>();
   for (const row of hourly.rows) {
     if (row.hourMs === null) {
       p95ByMonitor.set(row.monitorId, row.p95Ms);
       continue;
     }
-    const byHour = countsByMonitor.get(row.monitorId) ?? new Map<number, OutcomeCounts>();
+    const byHour =
+      countsByMonitor.get(row.monitorId) ?? new Map<number, Omit<HourBucket, "hour">>();
     byHour.set(row.hourMs, {
       total: row.total,
       successCount: row.successCount,
       degradedCount: row.degradedCount,
       failureCount: row.failureCount,
+      p95Ms: row.p95Ms,
     });
     countsByMonitor.set(row.monitorId, byHour);
   }
@@ -327,7 +330,7 @@ export async function overviewForUser(
     const byHour = countsByMonitor.get(monitor.id);
     const hours: HourBucket[] = Array.from({ length: 24 }, (_, index) => {
       const hour = new Date(firstHour.getTime() + index * HOUR_MS);
-      return { hour, ...(byHour?.get(hour.getTime()) ?? NO_CHECKS) };
+      return { hour, ...(byHour?.get(hour.getTime()) ?? { ...NO_CHECKS, p95Ms: null }) };
     });
     const totals = hours.reduce(
       (sum, bucket) => ({

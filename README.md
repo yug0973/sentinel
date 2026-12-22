@@ -8,7 +8,20 @@ outage first, and are not woken by a false alarm.
 [dashboard](https://yug-sentinel.onrender.com) (free hosting: the first load can
 take a minute or two)
 
-![The Sentinel overview with sample data: one monitor down, one degraded, the rest up](docs/images/overview.png)
+![The Sentinel overview with sample data: one of six monitors down, one degraded, and the last 24 hours of checks](docs/images/overview.png)
+
+- **Watch** websites, APIs, TCP ports, page content and TLS certificates, as often
+  as every 30 seconds.
+- **Get told** on Telegram, email, Slack, Discord or a webhook, with quiet hours and
+  reminders until someone acknowledges.
+- **Keep everyone informed** with a public status page, uptime badges and an RSS feed.
+
+| A monitor: latency percentiles and 90 days of uptime                                                     | The public status page: no JavaScript, about 4 KB to download                                           |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| ![A monitor's page with a latency chart that jumps when the service slows down](docs/images/monitor.png) | ![A public status page showing a major outage and an update from the team](docs/images/status-page.png) |
+
+The screenshots use sample data. The interface is deliberately neutral: colour only
+ever means a status, and every status also has its own shape and word.
 
 ## Why the scheduler is the interesting part
 

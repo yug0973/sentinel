@@ -252,9 +252,15 @@ describe("overview", () => {
       total: 2,
       successCount: 1,
       failureCount: 1,
+      p95Ms: 100,
     });
-    expect(hours[23]).toMatchObject({ hour: currentHour, total: 1, degradedCount: 1 });
-    expect(hours.slice(1, 23).every((hour) => hour.total === 0)).toBe(true);
+    expect(hours[23]).toMatchObject({
+      hour: currentHour,
+      total: 1,
+      degradedCount: 1,
+      p95Ms: 900,
+    });
+    expect(hours.slice(1, 23).every((hour) => hour.total === 0 && hour.p95Ms === null)).toBe(true);
     // The failure 30 hours ago is outside the window.
     expect(checkoutEntry?.uptime24h).toBeCloseTo(2 / 3, 10);
     expect(checkoutEntry?.p95Ms24h).toBeCloseTo(860, 5);

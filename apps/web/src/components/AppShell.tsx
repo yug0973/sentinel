@@ -17,6 +17,7 @@ import { isUnauthenticated } from "../api/client.js";
 import { useMe, useOpenIncidentCount, useSignOut } from "../api/hooks.js";
 import { SHORTCUTS, useShortcuts } from "../lib/shortcuts.js";
 import { useTheme } from "../lib/theme.js";
+import { Wordmark } from "./Brand.js";
 import { Dialog } from "./Dialog.js";
 import { LoadError, Loading } from "./Feedback.js";
 import { Icon, type IconName } from "./Icons.js";
@@ -37,25 +38,6 @@ export function useUser(): User {
 /** Router state that asks the overview to focus its search box. */
 export interface FocusSearchState {
   readonly focusSearch: number;
-}
-
-function Wordmark() {
-  return (
-    <span className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="var(--raised)" />
-        <path
-          d="M5 17h6l3-8 4 14 3-6h6"
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      Sentinel
-    </span>
-  );
 }
 
 /** The number beside "Incidents" while any are open. */
@@ -189,7 +171,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[13.5rem_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-accent focus:px-3 focus:py-2 focus:text-accent-ink"
@@ -207,9 +189,11 @@ export function AppShell() {
           </button>
         </div>
       </header>
-      <aside className="hidden border-r border-line bg-surface md:sticky md:top-0 md:block md:h-screen">
-        <div className="flex h-full flex-col gap-5 overflow-y-auto p-4">
-          <Wordmark />
+      <aside className="hidden border-r border-line md:sticky md:top-0 md:block md:h-screen">
+        <div className="flex h-full flex-col gap-7 overflow-y-auto px-3.5 py-5">
+          <div className="px-2.5">
+            <Wordmark />
+          </div>
           <RailNav />
           <div className="mt-auto flex flex-col gap-0.5 border-t border-line pt-3 text-sm">
             <p className="truncate px-2.5 pb-1 text-muted" title={me.data.email}>
@@ -241,9 +225,9 @@ export function AppShell() {
       <main
         id="main"
         tabIndex={-1}
-        className="min-w-0 px-4 pt-6 pb-24 outline-none md:px-8 md:pb-10"
+        className="min-w-0 px-4 pt-6 pb-24 outline-none md:px-8 md:pt-8 md:pb-12"
       >
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-7xl">
           <Outlet context={me.data} />
           <ScrollRestoration />
         </div>

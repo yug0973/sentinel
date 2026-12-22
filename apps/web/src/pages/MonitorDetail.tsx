@@ -115,16 +115,18 @@ function Facts({ monitor }: { monitor: MonitorDetail }) {
     { label: "Checked every", value: formatInterval(monitor.intervalSeconds) },
   ];
   return (
-    <dl className="panel mb-10 grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 lg:grid-cols-5">
+    <dl className="panel mb-10 grid grid-cols-2 gap-x-6 gap-y-6 p-6 lg:grid-cols-5">
       {facts.map((fact) => (
         <div key={fact.label}>
           <dt className="text-sm text-muted">{fact.label}</dt>
-          <dd className="num font-semibold">{fact.value}</dd>
+          <dd className="num mt-1 text-xl leading-tight font-semibold tracking-[-0.02em]">
+            {fact.value}
+          </dd>
         </div>
       ))}
       <div className="col-span-2 min-w-0 lg:col-span-1">
         <dt className="text-sm text-muted">Alerts go to</dt>
-        <dd className="font-semibold break-words">
+        <dd className="mt-1 text-xl leading-tight font-semibold tracking-[-0.02em] break-words">
           {monitor.channels.length === 0 ? (
             <span className="inline-flex items-center gap-1.5">
               <StatusGlyph tone="degraded" />
@@ -170,7 +172,7 @@ function LatencySection({ monitor, timeZone }: { monitor: MonitorDetail; timeZon
         </div>
       }
     >
-      <div className="panel p-4">
+      <div className="panel p-5 sm:p-6">
         {latency.isPending ? (
           <Loading what="latency" />
         ) : latency.isError ? (
@@ -193,15 +195,15 @@ function DailySection({ monitorId }: { monitorId: string }) {
   const withData = daily.data.bars.filter((bar) => bar.total > 0);
   return (
     <Section id="uptime" title="Uptime, last 90 days">
-      <div className="panel p-4">
+      <div className="panel p-5 sm:p-6">
         {total === 0 ? (
           <p className="mb-3 text-muted">
             No checks recorded yet. Each day fills in as checks run.
           </p>
         ) : (
-          <p className="num mb-3 text-2xl font-semibold">
+          <p className="num mb-4 text-4xl font-semibold tracking-[-0.03em]">
             {formatUptime(available / total)}
-            <span className="ml-2 text-sm font-normal text-muted">
+            <span className="ml-2 text-base font-normal tracking-normal text-muted">
               over {total.toLocaleString("en-GB")} checks
             </span>
           </p>
@@ -209,7 +211,7 @@ function DailySection({ monitorId }: { monitorId: string }) {
         <UptimeStrip
           buckets={buckets}
           unit="days"
-          height="h-9"
+          height="h-12"
           labelFor={(bucket) => formatDay(bucket.start)}
         />
         <div className="mt-1 flex justify-between text-sm text-muted" aria-hidden="true">
