@@ -33,3 +33,31 @@ export {
   type SuccessObservation,
   type Transition,
 } from "./state-machine.js";
+export {
+  CHANNEL_CONFIG_SCHEMAS,
+  MAX_NOTIFICATION_ATTEMPTS,
+  emailConfigSchema,
+  incomingWebhookConfigSchema,
+  localMinuteOfDay,
+  parseChannelConfig,
+  quietHoursEnd,
+  quietHoursSchema,
+  retryDelayMs,
+  telegramConfigSchema,
+  webhookConfigSchema,
+  type ChannelConfig,
+  type EmailConfig,
+  type IncomingWebhookConfig,
+  type QuietHoursSettings,
+  type TelegramConfig,
+  type WebhookConfig,
+} from "./channels.js";
+export {
+  SECRET_IV_BYTES,
+  SECRET_KEY_BYTES,
+  SECRET_TAG_BYTES,
+  createSecretBox,
+  type SealedSecret,
+  type SecretBox,
+  type SecretError,
+} from "./secrets.js";

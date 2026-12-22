@@ -6,6 +6,7 @@ export {
   STREAM_MAX_LENGTH,
   StreamConsumer,
   StreamProducer,
+  deadLetterCommand,
   xaddCommand,
   type DeadLetter,
   type Delivery,

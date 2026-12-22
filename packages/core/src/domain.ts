@@ -44,7 +44,8 @@ export const NOTIFICATION_EVENT_TYPES = [
   "resolved",
   "flapping_detected",
 ] as const;
-export const DELIVERY_STATUSES = ["pending", "delivered", "failed"] as const;
+/** cancelled: an escalation reminder dropped because the incident was acknowledged or resolved. */
+export const DELIVERY_STATUSES = ["pending", "delivered", "failed", "cancelled"] as const;
 export const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
 export type MonitorType = (typeof MONITOR_TYPES)[number];

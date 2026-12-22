@@ -4,6 +4,7 @@ import {
   ConfigError,
   parseConfig,
   parseDatabaseConfig,
+  parseNotifierConfig,
   parsePipelineConfig,
 } from "../src/index.js";
 
@@ -283,5 +284,66 @@ describe("parsePipelineConfig", () => {
     expect(() => parsePipelineConfig({ ...pipelineEnv, VISIBILITY_TIMEOUT_MS: "100" })).toThrow(
       /VISIBILITY_TIMEOUT_MS: must be at least 5000/,
     );
+  });
+});
+
+describe("parseNotifierConfig", () => {
+  const notifierEnv = {
+    DATABASE_URL: "postgres://u:p@localhost:5432/db",
+    REDIS_URL: "redis://localhost:6379",
+    ENCRYPTION_KEY,
+    PUBLIC_BASE_URL: "http://localhost:3000/",
+  };
+
+  it("needs the key and dashboard URL but no session secret; email is optional in development", () => {
+    const config = parseNotifierConfig(notifierEnv);
+    expect(config).toMatchObject({
+      env: "development",
+      urls: { public: "http://localhost:3000" },
+      email: { resendApiKey: null, from: null },
+      probe: { allowCidrs: [] },
+      notifier: { concurrency: 20 },
+      queue: { visibilityTimeoutMs: 90_000, maxDeliveryAttempts: 5 },
+    });
+    expect(config.encryption.key).toEqual(Buffer.from(ENCRYPTION_KEY, "base64"));
+    expect(config).not.toHaveProperty("session");
+  });
+
+  it("requires email, https and no SSRF exemptions in production", () => {
+    let issues = new Map<string, string>();
+    try {
+      parseNotifierConfig({
+        ...notifierEnv,
+        NODE_ENV: "production",
+        PROBE_ALLOW_CIDRS: "10.0.0.0/8",
+      });
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      issues = new Map(error.issues.map((issue) => [issue.variable, issue.message]));
+    }
+    expect([...issues.keys()].sort()).toEqual([
+      "EMAIL_FROM",
+      "PROBE_ALLOW_CIDRS",
+      "PUBLIC_BASE_URL",
+      "RESEND_API_KEY",
+    ]);
+
+    const production = parseNotifierConfig({
+      ...notifierEnv,
+      NODE_ENV: "production",
+      PUBLIC_BASE_URL: "https://app.example.com",
+      RESEND_API_KEY: "re_live",
+      EMAIL_FROM: "Sentinel <alerts@example.com>",
+    });
+    expect(production.email).toEqual({
+      resendApiKey: "re_live",
+      from: "Sentinel <alerts@example.com>",
+    });
+  });
+
+  it("rejects a short encryption key", () => {
+    expect(() =>
+      parseNotifierConfig({ ...notifierEnv, ENCRYPTION_KEY: randomBytes(16).toString("base64") }),
+    ).toThrow(/ENCRYPTION_KEY: must decode to exactly 32 bytes/);
   });
 });

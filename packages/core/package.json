@@ -2,7 +2,7 @@
   "name": "@sentinel/core",
   "version": "0.0.0",
   "private": true,
-  "description": "Domain core: Result type, incident state machine, domain errors. Pure, no I/O.",
+  "description": "Domain core: Result type, incident state machine, channel contracts and secret sealing. No I/O.",
   "type": "module",
   "exports": {
     ".": {
@@ -18,6 +18,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

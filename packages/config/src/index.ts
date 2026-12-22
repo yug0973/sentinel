@@ -3,9 +3,11 @@ import { ConfigError, type ConfigIssue } from "./errors.js";
 import {
   databaseEnvSchema,
   envSchema,
+  notifierEnvSchema,
   pipelineEnvSchema,
   type Config,
   type DatabaseConfig,
+  type NotifierConfig,
   type PipelineConfig,
 } from "./schema.js";
 
@@ -15,6 +17,7 @@ export {
   NODE_ENVS,
   databaseEnvSchema,
   envSchema,
+  notifierEnvSchema,
   pipelineEnvSchema,
 } from "./schema.js";
 export type {
@@ -22,6 +25,7 @@ export type {
   DatabaseConfig,
   LogLevel,
   NodeEnv,
+  NotifierConfig,
   PipelineConfig,
   RawEnv,
 } from "./schema.js";
@@ -95,9 +99,20 @@ export function parsePipelineConfig(source: EnvSource): Readonly<PipelineConfig>
   return parseWith(pipelineEnvSchema, source);
 }
 
+/**
+ * Validates what the notifier needs: the encryption key and email
+ * credentials, but no session secret.
+ *
+ * @throws {ConfigError} listing every invalid or missing variable at once.
+ */
+export function parseNotifierConfig(source: EnvSource): Readonly<NotifierConfig> {
+  return parseWith(notifierEnvSchema, source);
+}
+
 let cached: Readonly<Config> | undefined;
 let cachedPipeline: Readonly<PipelineConfig> | undefined;
 let cachedDatabase: Readonly<DatabaseConfig> | undefined;
+let cachedNotifier: Readonly<NotifierConfig> | undefined;
 
 /**
  * Parses `process.env` once per process and memoises the result.
@@ -119,4 +134,10 @@ export function loadDatabaseConfig(): Readonly<DatabaseConfig> {
 export function loadPipelineConfig(): Readonly<PipelineConfig> {
   cachedPipeline ??= parsePipelineConfig(process.env);
   return cachedPipeline;
+}
+
+/** As `loadConfig`, for the notifier. */
+export function loadNotifierConfig(): Readonly<NotifierConfig> {
+  cachedNotifier ??= parseNotifierConfig(process.env);
+  return cachedNotifier;
 }

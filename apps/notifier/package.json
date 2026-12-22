@@ -1,0 +1,37 @@
+{
+  "name": "@sentinel/notifier",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Consumes incident events and delivers notifications with dedup, retry, quiet hours and escalation (§6).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@sentinel/source": "./src/notifier.ts",
+      "types": "./dist/notifier.d.ts",
+      "default": "./dist/notifier.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx --conditions=@sentinel/source src/main.ts",
+    "start": "node dist/main.js",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@sentinel/config": "workspace:*",
+    "@sentinel/core": "workspace:*",
+    "@sentinel/db": "workspace:*",
+    "@sentinel/observability": "workspace:*",
+    "@sentinel/probe": "workspace:*",
+    "@sentinel/queue": "workspace:*",
+    "ioredis": "^6.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

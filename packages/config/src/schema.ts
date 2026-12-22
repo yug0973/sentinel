@@ -28,6 +28,37 @@ const databaseUrl = z.url({
   error: "must be a postgres:// or postgresql:// URL",
 });
 
+const encryptionKey = z
+  .base64({ error: "must be base64-encoded" })
+  .refine((value) => Buffer.from(value, "base64").length === ENCRYPTION_KEY_BYTES, {
+    error: `must decode to exactly ${ENCRYPTION_KEY_BYTES} bytes (generate with: openssl rand -base64 32)`,
+  })
+  .transform((value) => Buffer.from(value, "base64"));
+
+const resendApiKey = z.string().min(1).optional();
+const emailFrom = z
+  .string()
+  .regex(EMAIL_FROM_PATTERN, {
+    error: 'must be "address@domain" or "Name <address@domain>"',
+  })
+  .optional();
+
+/** Email delivery is optional while developing, mandatory in production. */
+function requireEmailInProduction(
+  env: { readonly RESEND_API_KEY?: string | undefined; readonly EMAIL_FROM?: string | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  for (const key of ["RESEND_API_KEY", "EMAIL_FROM"] as const) {
+    if (env[key] === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: [key],
+        message: "is required when NODE_ENV=production",
+      });
+    }
+  }
+}
+
 const redisUrl = z.url({ protocol: /^rediss?$/, error: "must be a redis:// or rediss:// URL" });
 const port = intInRange(1, 65_535).default(3000);
 const pipelineFields = {
@@ -54,44 +85,19 @@ export const envSchema = z
     SESSION_SECRET: z.string().min(MIN_SESSION_SECRET_LENGTH, {
       error: `must be at least ${MIN_SESSION_SECRET_LENGTH} characters`,
     }),
-    ENCRYPTION_KEY: z
-      .base64({ error: "must be base64-encoded" })
-      .refine((value) => Buffer.from(value, "base64").length === ENCRYPTION_KEY_BYTES, {
-        error: `must decode to exactly ${ENCRYPTION_KEY_BYTES} bytes (generate with: openssl rand -base64 32)`,
-      })
-      .transform((value) => Buffer.from(value, "base64")),
+    ENCRYPTION_KEY: encryptionKey,
 
     PUBLIC_BASE_URL: baseUrl,
     STATUS_BASE_URL: baseUrl,
 
-    RESEND_API_KEY: z.string().min(1).optional(),
-    EMAIL_FROM: z
-      .string()
-      .regex(EMAIL_FROM_PATTERN, {
-        error: 'must be "address@domain" or "Name <address@domain>"',
-      })
-      .optional(),
+    RESEND_API_KEY: resendApiKey,
+    EMAIL_FROM: emailFrom,
 
     ...pipelineFields,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return;
-
-    // Email delivery is optional while developing, mandatory in production.
-    if (env.RESEND_API_KEY === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["RESEND_API_KEY"],
-        message: "is required when NODE_ENV=production",
-      });
-    }
-    if (env.EMAIL_FROM === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["EMAIL_FROM"],
-        message: "is required when NODE_ENV=production",
-      });
-    }
+    requireEmailInProduction(env, ctx);
 
     // Session cookies are `secure` (§8.1); serving them over plain http would break login.
     for (const key of ["PUBLIC_BASE_URL", "STATUS_BASE_URL"] as const) {
@@ -211,3 +217,63 @@ export const pipelineEnvSchema = z
   }));
 
 export type PipelineConfig = z.output<typeof pipelineEnvSchema>;
+
+/**
+ * What the notifier needs: Redis and Postgres, the key that opens channel
+ * configs, email credentials and the dashboard URL for deep links. It is the
+ * only process that decrypts channel configs (§11.2). PROBE_ALLOW_CIDRS
+ * exempts private ranges from the webhook SSRF guard, as for probes.
+ */
+export const notifierEnvSchema = z
+  .object({
+    NODE_ENV: nodeEnv,
+    LOG_LEVEL: logLevel,
+    PORT: port,
+    DATABASE_URL: databaseUrl,
+    REDIS_URL: redisUrl,
+    ENCRYPTION_KEY: encryptionKey,
+    PUBLIC_BASE_URL: baseUrl,
+    RESEND_API_KEY: resendApiKey,
+    EMAIL_FROM: emailFrom,
+    PROBE_ALLOW_CIDRS: probeAllowCidrs,
+    NOTIFIER_CONCURRENCY: intInRange(1, 500).default(20),
+    VISIBILITY_TIMEOUT_MS: pipelineFields.VISIBILITY_TIMEOUT_MS,
+    MAX_DELIVERY_ATTEMPTS: pipelineFields.MAX_DELIVERY_ATTEMPTS,
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== "production") return;
+    requireEmailInProduction(env, ctx);
+    if (!env.PUBLIC_BASE_URL.startsWith("https://")) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PUBLIC_BASE_URL"],
+        message: "must use https when NODE_ENV=production",
+      });
+    }
+    if (env.PROBE_ALLOW_CIDRS.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PROBE_ALLOW_CIDRS"],
+        message: "must be unset when NODE_ENV=production (it bypasses SSRF protection)",
+      });
+    }
+  })
+  .transform((env) => ({
+    env: env.NODE_ENV,
+    isProduction: env.NODE_ENV === "production",
+    logLevel: env.LOG_LEVEL,
+    port: env.PORT,
+    database: { url: env.DATABASE_URL },
+    redis: { url: env.REDIS_URL },
+    encryption: { key: env.ENCRYPTION_KEY },
+    urls: { public: env.PUBLIC_BASE_URL },
+    email: { resendApiKey: env.RESEND_API_KEY ?? null, from: env.EMAIL_FROM ?? null },
+    probe: { allowCidrs: env.PROBE_ALLOW_CIDRS },
+    notifier: { concurrency: env.NOTIFIER_CONCURRENCY },
+    queue: {
+      visibilityTimeoutMs: env.VISIBILITY_TIMEOUT_MS,
+      maxDeliveryAttempts: env.MAX_DELIVERY_ATTEMPTS,
+    },
+  }));
+
+export type NotifierConfig = z.output<typeof notifierEnvSchema>;
