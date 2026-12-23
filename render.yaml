@@ -20,6 +20,8 @@ services:
     dockerfilePath: ./Dockerfile
     dockerCommand: sh render/start.sh
     healthCheckPath: /health
+    # Named here, or the service follows whichever branch the Blueprint was created from.
+    branch: main
     autoDeployTrigger: checksPass
     envVars:
       - key: REDIS_URL
