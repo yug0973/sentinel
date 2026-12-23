@@ -12,6 +12,9 @@ you which of the others to read.
 | `GET /health/pipeline`                    | `ok`, or `idle` with no monitors      | [Checks have stopped](#checks-have-stopped)                |
 | **Channels**, then a channel's deliveries | No failures                           | [Alerts are not arriving](#alerts-are-not-arriving)        |
 
+If everything is healthy but the site is an old version, see
+[A merged change is not live](#a-merged-change-is-not-live).
+
 `/health/pipeline` is the one to trust. Every process can look healthy while no
 checks run, and only fresh results prove otherwise. It turns `stale` after twice
 the shortest check interval plus two minutes.
@@ -42,6 +45,16 @@ others`. The line before it, from the process that died, is the cause.
 
 Nothing inside Sentinel can report this. That is the job of the
 [outer check](DEPLOY.md#6-continuous-deployment-and-the-outer-check).
+
+## A merged change is not live
+
+1. **Has CI finished on `main`?** A deploy waits for it. Tests take about 9
+   minutes and Render about 3 more.
+2. **Is the host following `main`?** On Render, open the service's **Settings**
+   and look at **Branch**. A service on another branch rebuilds that branch after
+   each merge, so its deploys succeed and the site stays old. Set it to `main`,
+   then choose **Manual Deploy**.
+3. **Is it only your browser?** Reload with Ctrl+Shift+R.
 
 ## Ready says a dependency failed
 

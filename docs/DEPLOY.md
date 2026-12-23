@@ -121,6 +121,8 @@ portfolio rather than alerts you depend on. One web service runs every process
 2. In Render, choose **New → Blueprint** and pick this repository.
 3. Paste the session pooler string, with its TLS parameters, as `DATABASE_URL`.
    Render generates the other secrets.
+4. Check that the Blueprint and the service both follow `main`, in each one's
+   **Settings**. A merge deploys once its CI jobs pass, about 12 minutes later.
 
 What the free plan costs you:
 
