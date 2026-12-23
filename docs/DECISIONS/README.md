@@ -16,3 +16,4 @@ one replaces it.
 | [8](0008-session-cookies-on-one-origin.md)        | Use session cookies on a single origin, not JWTs   |
 | [9](0009-roll-up-from-raw-results.md)             | Roll up days from raw results, not from hours      |
 | [10](0010-one-container-on-free-hosting.md)       | Run the live demo in one container on free hosting |
+| [11](0011-colour-only-for-status.md)              | Use colour only for status                         |
