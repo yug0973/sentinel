@@ -8,6 +8,7 @@ import {
   checkResults,
   incidents,
   monitors,
+  partitions,
   type Monitor,
   type NewCheckResult,
   type RecordedCheck,
@@ -19,11 +20,15 @@ import {
   type TestDatabase,
 } from "../support/index.js";
 
+const T0 = Date.parse("2026-12-21T10:00:00.000Z");
+
 let database: TestDatabase;
 let projectId: string;
 
 beforeAll(async () => {
   database = await createTestDatabase();
+  // Migrations create partitions around today only; these results have a fixed date.
+  await partitions.ensureCheckResultPartitions(database.db, new Date(T0), 2);
 });
 afterAll(async () => {
   await database.close();
@@ -33,7 +38,6 @@ beforeEach(async () => {
   projectId = (await createFixture(database)).project.id;
 });
 
-const T0 = Date.parse("2026-12-21T10:00:00.000Z");
 const minute = (n: number) => new Date(T0 + n * 60_000);
 
 function failure(monitorId: string, n: number, region = "default"): NewCheckResult {
