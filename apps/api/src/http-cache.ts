@@ -6,16 +6,17 @@
 
 export type Encoding = "br" | "gzip" | "identity";
 
-/** The best encoding the client accepts; q=0 refuses one. */
+/** The best encoding the client accepts; q=0 refuses one, even where "*" would allow it. */
 export function negotiateEncoding(header: string | undefined): Encoding {
   const accepted = new Set<string>();
+  const refusedNames = new Set<string>();
   for (const part of (header ?? "").split(",")) {
     const [name = "", ...params] = part.trim().toLowerCase().split(";");
     const refused = params.some((param) => /^\s*q=0(\.0*)?\s*$/.test(param));
-    if (name !== "" && !refused) accepted.add(name);
+    if (name !== "") (refused ? refusedNames : accepted).add(name);
   }
   if (accepted.has("br")) return "br";
-  if (accepted.has("gzip") || accepted.has("*")) return "gzip";
+  if (accepted.has("gzip") || (accepted.has("*") && !refusedNames.has("gzip"))) return "gzip";
   return "identity";
 }
 

@@ -424,6 +424,8 @@ describe("content negotiation", () => {
     ["br;q=0, gzip", "gzip"],
     ["br;q=0.0", "identity"],
     ["*", "gzip"],
+    ["gzip;q=0, *", "identity"],
+    ["*, br;q=0", "gzip"],
   ])("Accept-Encoding %o picks %s", (header, expected) => {
     expect(negotiateEncoding(header)).toBe(expected);
   });
