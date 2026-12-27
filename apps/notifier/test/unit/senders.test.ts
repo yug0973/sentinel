@@ -209,7 +209,7 @@ describe("webhook, slack, discord", () => {
     );
     expect(fake.hooks.map((hook) => JSON.parse(hook.body) as unknown)).toEqual([
       { text: notification.message.text },
-      { content: notification.message.text },
+      { content: notification.message.text, allowed_mentions: { parse: [] } },
     ]);
   });
 

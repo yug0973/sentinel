@@ -302,7 +302,11 @@ export function createSender(options: SenderOptions): Sender {
             "discord",
             channel.config.url,
             {},
-            JSON.stringify({ content: truncate(message.text, DISCORD_MAX_CONTENT) }),
+            JSON.stringify({
+              content: truncate(message.text, DISCORD_MAX_CONTENT),
+              // Names and failure reasons are data: "@everyone" in one must not ping.
+              allowed_mentions: { parse: [] },
+            }),
             signal,
           );
       }
