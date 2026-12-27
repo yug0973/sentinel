@@ -85,7 +85,8 @@ export function formatAgo(at: Date, now: Date = new Date()): string {
 
 export function formatMs(ms: number | null): string {
   if (ms === null) return "–";
-  return ms >= 10_000 ? `${(ms / 1000).toFixed(1)} s` : `${String(Math.round(ms))} ms`;
+  const rounded = Math.round(ms);
+  return rounded >= 10_000 ? `${(rounded / 1000).toFixed(1)} s` : `${String(rounded)} ms`;
 }
 
 /** "30 seconds", "1 minute", "6 hours", "1 day": an interval in its largest whole unit. */
