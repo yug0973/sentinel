@@ -90,8 +90,10 @@ export interface SenderOptions {
   readonly fetch?: typeof globalThis.fetch;
 }
 
+/** Cuts to `limit` UTF-16 units, never through a surrogate pair: half an emoji is not valid UTF-8. */
 function truncate(text: string, limit: number): string {
-  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 
 function detail(text: string): string {
