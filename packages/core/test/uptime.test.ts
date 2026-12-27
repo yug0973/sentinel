@@ -30,6 +30,15 @@ describe("formatUptime", () => {
     expect(formatUptime(0)).toBe("0.0%");
   });
 
+  it.each([
+    [57, 100, "57.0%"],
+    [29, 50, "58.0%"],
+    [624, 625, "99.84%"],
+    [999_999, 1_000_000, "99.99%"],
+  ])("shows %d of %d checks exactly", (available, total, expected) => {
+    expect(formatUptime(available / total)).toBe(expected);
+  });
+
   it("shows a dash without data", () => {
     expect(formatUptime(null)).toBe("–");
   });

@@ -24,6 +24,12 @@ export function uptimeRatio(counts: readonly CheckCounts[]): number | null {
 }
 
 /**
+ * Absorbs binary rounding before truncating: 0.57 * 1000 is 569.99…, which
+ * would read 56.9%. Far smaller than the share of one check in a million.
+ */
+const ROUNDING_SLACK = 1e-6;
+
+/**
  * Uptime as a percentage, truncated rather than rounded so a shortfall never
  * reads as 100%: 0.99996 is "99.99%", and only a perfect record is "100%".
  * Two decimals from 99% up, where the difference between 99.9 and 99.99 matters.
@@ -33,7 +39,7 @@ export function formatUptime(ratio: number | null): string {
   if (ratio >= 1) return "100%";
   const decimals = ratio >= 0.99 ? 2 : 1;
   const factor = 10 ** decimals;
-  return `${(Math.floor(ratio * 100 * factor) / factor).toFixed(decimals)}%`;
+  return `${(Math.floor(ratio * 100 * factor + ROUNDING_SLACK) / factor).toFixed(decimals)}%`;
 }
 
 /** "45 s", "12 min", "3 h 20 min", "2 d 4 h". */
