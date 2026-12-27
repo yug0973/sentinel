@@ -96,6 +96,11 @@ function truncate(text: string, limit: number): string {
   return `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 
+/** Slack reads <...> as links and mentions, and asks for exactly these three to be escaped. */
+function escapeSlack(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function detail(text: string): string {
   return truncate(text.replace(/\s+/g, " ").trim(), MAX_ERROR_DETAIL);
 }
@@ -289,7 +294,7 @@ export function createSender(options: SenderOptions): Sender {
             "slack",
             channel.config.url,
             {},
-            JSON.stringify({ text: message.text }),
+            JSON.stringify({ text: escapeSlack(message.text) }),
             signal,
           );
         case "discord":

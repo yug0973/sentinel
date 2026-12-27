@@ -213,6 +213,17 @@ describe("webhook, slack, discord", () => {
     ]);
   });
 
+  it("sends Slack markup in a name or reason as plain text", async () => {
+    await sender().send(
+      { ...notification, message: { ...notification.message, text: "DOWN: A&B <!channel>" } },
+      { type: "slack", config: { url: `${fake.baseUrl}/hook/slack` } },
+      never,
+    );
+    expect(JSON.parse(fake.hooks[0]?.body ?? "")).toEqual({
+      text: "DOWN: A&amp;B &lt;!channel&gt;",
+    });
+  });
+
   it("treats non-2xx as failure and keeps the URL path out of the error", async () => {
     fake.hookStatus = 410;
     const result = await sender().send(
