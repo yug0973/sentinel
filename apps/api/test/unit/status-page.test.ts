@@ -444,4 +444,9 @@ describe("escapeMarkup", () => {
       "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;",
     );
   });
+
+  it("drops control characters XML cannot carry, keeping tabs and line breaks", () => {
+    expect(escapeMarkup("a\u0000b\u0008c\u001b\td\r\ne\uffff")).toBe("abc\td\r\ne");
+    expect(escapeMarkup("Café \u{1F525}")).toBe("Café \u{1F525}");
+  });
 });
