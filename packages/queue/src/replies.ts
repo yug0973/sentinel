@@ -36,7 +36,9 @@ function asString(value: unknown, what: string): string {
 }
 
 function asInteger(value: unknown, what: string): number {
-  const number = typeof value === "number" ? value : Number.parseInt(asString(value, what), 10);
+  // Not parseInt: it would accept "3x" as 3.
+  const number =
+    typeof value === "number" ? value : /^-?\d+$/.test(asString(value, what)) ? Number(value) : NaN;
   if (!Number.isSafeInteger(number)) throw new ReplyShapeError(`${what}: expected an integer`);
   return number;
 }
