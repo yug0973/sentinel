@@ -61,6 +61,7 @@ describe("stream reply parsers", () => {
     ["odd field lists", () => parseEntry(["1-0", ["payload"]])],
     ["a numeric field value", () => parseEntry(["1-0", ["payload", 7]])],
     ["a non-integer delivery count", () => parsePendingRange([["1-0", "c", 1, "x"]])],
+    ["a count with trailing text", () => parsePendingRange([["1-0", "c", "95ms", 1]])],
   ])("rejects %s", (_label, parse) => {
     expect(parse).toThrow(ReplyShapeError);
   });

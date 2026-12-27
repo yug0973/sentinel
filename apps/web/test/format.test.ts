@@ -26,6 +26,7 @@ describe("formatMs", () => {
   it("switches to seconds from 10 s", () => {
     expect(formatMs(27.4)).toBe("27 ms");
     expect(formatMs(9_999)).toBe("9999 ms");
+    expect(formatMs(9_999.6)).toBe("10.0 s");
     expect(formatMs(12_340)).toBe("12.3 s");
     expect(formatMs(null)).toBe("–");
   });

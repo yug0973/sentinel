@@ -90,8 +90,15 @@ export interface SenderOptions {
   readonly fetch?: typeof globalThis.fetch;
 }
 
+/** Cuts to `limit` UTF-16 units, never through a surrogate pair: half an emoji is not valid UTF-8. */
 function truncate(text: string, limit: number): string {
-  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
+}
+
+/** Slack reads <...> as links and mentions, and asks for exactly these three to be escaped. */
+function escapeSlack(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function detail(text: string): string {
@@ -287,7 +294,7 @@ export function createSender(options: SenderOptions): Sender {
             "slack",
             channel.config.url,
             {},
-            JSON.stringify({ text: message.text }),
+            JSON.stringify({ text: escapeSlack(message.text) }),
             signal,
           );
         case "discord":
@@ -295,7 +302,11 @@ export function createSender(options: SenderOptions): Sender {
             "discord",
             channel.config.url,
             {},
-            JSON.stringify({ content: truncate(message.text, DISCORD_MAX_CONTENT) }),
+            JSON.stringify({
+              content: truncate(message.text, DISCORD_MAX_CONTENT),
+              // Names and failure reasons are data: "@everyone" in one must not ping.
+              allowed_mentions: { parse: [] },
+            }),
             signal,
           );
       }

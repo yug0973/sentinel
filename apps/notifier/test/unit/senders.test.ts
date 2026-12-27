@@ -89,6 +89,18 @@ describe("telegram", () => {
     });
   });
 
+  it("does not cut a long alert through the middle of an emoji", async () => {
+    const text = `${"x".repeat(4094)}\u{1F525}${"y".repeat(10)}`;
+    await sender().send(
+      { ...notification, message: { ...notification.message, text } },
+      { type: "telegram", config: { botToken: VALID_BOT_TOKEN, chatId: "1" } },
+      never,
+    );
+    expect(JSON.parse(fake.telegram[0]?.body ?? "")).toMatchObject({
+      text: `${"x".repeat(4094)}…`,
+    });
+  });
+
   it("reports the API's reason for a bad token without the token", async () => {
     const result = await sender().send(
       notification,
@@ -197,8 +209,19 @@ describe("webhook, slack, discord", () => {
     );
     expect(fake.hooks.map((hook) => JSON.parse(hook.body) as unknown)).toEqual([
       { text: notification.message.text },
-      { content: notification.message.text },
+      { content: notification.message.text, allowed_mentions: { parse: [] } },
     ]);
+  });
+
+  it("sends Slack markup in a name or reason as plain text", async () => {
+    await sender().send(
+      { ...notification, message: { ...notification.message, text: "DOWN: A&B <!channel>" } },
+      { type: "slack", config: { url: `${fake.baseUrl}/hook/slack` } },
+      never,
+    );
+    expect(JSON.parse(fake.hooks[0]?.body ?? "")).toEqual({
+      text: "DOWN: A&amp;B &lt;!channel&gt;",
+    });
   });
 
   it("treats non-2xx as failure and keeps the URL path out of the error", async () => {

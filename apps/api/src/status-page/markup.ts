@@ -13,9 +13,12 @@ const ENTITIES: Readonly<Record<string, string>> = {
   "'": "&#39;",
 };
 
+/** Control characters XML 1.0 has no way to write, even escaped; one makes a whole feed unreadable. */
+const UNPRINTABLE = /[^\P{Cc}\t\n\r]|[\uFFFE\uFFFF]/gu;
+
 /** Safe in text and in quoted attributes, for HTML and XML alike. */
 export function escapeMarkup(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char);
+  return value.replace(UNPRINTABLE, "").replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char);
 }
 
 const DATE_TIME = new Intl.DateTimeFormat("en-GB", {
