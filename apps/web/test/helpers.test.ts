@@ -1,7 +1,8 @@
 /** The pure helpers behind screens: navigation safety, shortcuts, strips, charts, timelines. */
 import type { IncidentDetail, LatencySeries } from "@sentinel/contract";
-import { describe, expect, it } from "vitest";
-import { ApiError } from "../src/api/client.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { ApiError, errorMessage, request } from "../src/api/client.js";
 import { readoutIndex, toColumns } from "../src/components/LatencyChart.js";
 import { describeStrip, segmentKind, type StripBucket } from "../src/components/UptimeStrip.js";
 import { createSequenceMatcher } from "../src/lib/shortcuts.js";
@@ -240,5 +241,33 @@ describe("ApiError.fieldError", () => {
     expect(error.fieldError("target")).toBe("Enter a URL.");
     expect(error.fieldError("expectedStatusCodes")).toBe("Use a status from 100 to 599.");
     expect(error.fieldError("name")).toBeUndefined();
+  });
+});
+
+describe("errorMessage", () => {
+  const unreadable =
+    "Sentinel sent a reply this page could not read. Reload the page and try again.";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["is not JSON", "<html>Starting up</html>"],
+    ["does not match the contract", '{"id":7}'],
+  ])("explains a reply that %s", async (_label, body) => {
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response(body, { status: 200 })));
+    const error: unknown = await request("GET", "/x", z.object({ id: z.string() })).catch(
+      (reason: unknown) => reason,
+    );
+    expect(errorMessage(error)).toBe(unreadable);
+  });
+
+  it("keeps a message already written for people", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    const error: unknown = await request("GET", "/x", z.unknown()).catch(
+      (reason: unknown) => reason,
+    );
+    expect(errorMessage(error)).toMatch(/^Sentinel is unreachable\./);
   });
 });

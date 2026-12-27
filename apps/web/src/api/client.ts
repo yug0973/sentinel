@@ -4,7 +4,7 @@
  * error body is read as an RFC 9457 problem document.
  */
 import { problemSchema, type Problem } from "@sentinel/contract";
-import type { z } from "zod";
+import { ZodError, type z } from "zod";
 
 export const API_BASE = "/api/v1";
 
@@ -98,6 +98,11 @@ export function isUnauthenticated(error: unknown): boolean {
 /** A sentence for any thrown value, for toasts and inline errors. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
+  // A 2xx body that is not JSON, or not the contract's shape. Their own
+  // messages are a parser's position or a dump of issues, not a sentence.
+  if (error instanceof SyntaxError || error instanceof ZodError) {
+    return "Sentinel sent a reply this page could not read. Reload the page and try again.";
+  }
   if (error instanceof Error) return error.message;
   return "Something went wrong.";
 }
